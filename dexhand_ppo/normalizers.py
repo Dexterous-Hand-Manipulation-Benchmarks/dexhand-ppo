@@ -50,3 +50,8 @@ class Identity(nn.Module):
 
     def denormalize(self, x: torch.Tensor) -> torch.Tensor:
         return x
+
+
+def observation_normalizer(ppo_cfg, obs_dim: int) -> nn.Module:
+    """The observation normaliser of ``ppo.normalize_obs``; training and the checkpoint evaluation build it alike."""
+    return RunningMeanStd(obs_dim) if ppo_cfg.normalize_obs else Identity()

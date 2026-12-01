@@ -74,20 +74,25 @@ def hardware() -> dict:
     return info
 
 
-def write_provenance(run_dir: str, resolved_cfg: dict, extra: dict | None = None) -> dict:
-    """Writes provenance.json and config.json into run_dir and returns the record (also logged to W&B)."""
-    run_path = Path(run_dir)
-    run_path.mkdir(parents=True, exist_ok=True)
-    record = {
+def process_record(directory: Path) -> dict:
+    """What this process runs on (time, command, commits, packages, hardware); diffs of dirty repos go to directory."""
+    return {
         "time_utc": datetime.now(timezone.utc).isoformat(),
         "command": sys.argv,
         "cwd": os.getcwd(),
-        "repos": {name: git_state(module, run_path) for name, module in REPOS.items()},
+        "repos": {name: git_state(module, directory) for name, module in REPOS.items()},
         "packages": package_versions(),
         "hardware": hardware(),
         "env_vars": {k: os.environ.get(k) for k in ("WANDB_MODE", "CUDA_VISIBLE_DEVICES", "SLURM_JOB_ID",
                                                      "UV_PROJECT_ENVIRONMENT")},
     }
+
+
+def write_provenance(run_dir: str, resolved_cfg: dict, extra: dict | None = None) -> dict:
+    """Writes provenance.json and config.json into run_dir and returns the record (also logged to W&B)."""
+    run_path = Path(run_dir)
+    run_path.mkdir(parents=True, exist_ok=True)
+    record = process_record(run_path)
     if extra:
         record.update(extra)
     (run_path / "provenance.json").write_text(json.dumps(record, indent=1, default=str) + "\n")

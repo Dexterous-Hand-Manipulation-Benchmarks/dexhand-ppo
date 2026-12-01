@@ -71,3 +71,14 @@ class ActorCritic(nn.Module):
 
     def distribution(self, mu: torch.Tensor) -> Normal:
         return Normal(mu, self.std().expand_as(mu))
+
+
+def deterministic_policy(model: ActorCritic, obs_norm: nn.Module, obs_clip: float):
+    """The evaluation policy, in training and in the checkpoint evaluation: the mean action, no gradients.
+
+    The caller puts the model in eval mode (``model.eval()``) for as long as the policy is used.
+    """
+    @torch.no_grad()
+    def act(obs: torch.Tensor) -> torch.Tensor:
+        return model.act_mean(obs_norm.normalize(obs, obs_clip))
+    return act

@@ -126,3 +126,21 @@ def test_seed_decides_initial_weights_even_if_env_construction_reseeds(pendulum_
         weights.setdefault(seed, []).append(captured.value.args[0])
     assert not torch.equal(weights[0][0], weights[1][0])
     assert torch.equal(weights[0][0], weights[0][1])
+
+
+def test_the_recorded_wandb_run_reads_back(tmp_path):
+    from types import SimpleNamespace
+
+    from dexhand_ppo.metrics import read_wandb_run, write_wandb_run
+
+    with pytest.raises(FileNotFoundError, match="trained without W&B"):
+        read_wandb_run(tmp_path)
+    online = dict(id="abc123", project="proj", entity="", offline=False, disabled=False)
+    write_wandb_run(tmp_path, SimpleNamespace(**{**online, "offline": True}))  # offline: cannot be resumed online
+    write_wandb_run(tmp_path, SimpleNamespace(**{**online, "disabled": True}))
+    with pytest.raises(FileNotFoundError):
+        read_wandb_run(tmp_path)
+    write_wandb_run(tmp_path, SimpleNamespace(**online))
+    assert read_wandb_run(tmp_path) == {"id": "abc123", "project": "proj", "entity": None}  # "" = default entity
+    with pytest.raises(FileExistsError, match="another W&B run"):
+        write_wandb_run(tmp_path, SimpleNamespace(**online))

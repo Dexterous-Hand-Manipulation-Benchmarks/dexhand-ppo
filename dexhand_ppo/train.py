@@ -13,8 +13,8 @@ from dexhand_ppo.checkpoint import CHECKPOINT_DIRNAME, load_checkpoint, save_che
 from dexhand_ppo.config import register_configs
 from dexhand_ppo.envs import make_envs
 from dexhand_ppo.metrics import MetricLogger
-from dexhand_ppo.networks import ActorCritic
-from dexhand_ppo.normalizers import Identity, RunningMeanStd
+from dexhand_ppo.networks import ActorCritic, deterministic_policy
+from dexhand_ppo.normalizers import Identity, RunningMeanStd, observation_normalizer
 from dexhand_ppo.ppo import PPO
 from dexhand_ppo.provenance import write_provenance
 from dexhand_ppo.storage import RolloutBuffer
@@ -64,7 +64,7 @@ def train(cfg) -> dict:
     })
 
     model = ActorCritic(train_env.obs_dim, train_env.action_dim, cfg.net).to(device)
-    obs_norm = (RunningMeanStd(train_env.obs_dim) if ppo_cfg.normalize_obs else Identity()).to(device)
+    obs_norm = observation_normalizer(ppo_cfg, train_env.obs_dim).to(device)
     value_norm = (RunningMeanStd(()) if ppo_cfg.normalize_value else Identity()).to(device)
     algo = PPO(model, value_norm, ppo_cfg, iterations, device)
     algo.generator.manual_seed(cfg.seed)
@@ -90,13 +90,9 @@ def train(cfg) -> dict:
                         env_state=train_env.state_dict() if hasattr(train_env, "state_dict") else {},
                         resolved_cfg=resolved)
 
-    @torch.no_grad()
-    def deterministic_policy(obs: torch.Tensor) -> torch.Tensor:
-        return model.act_mean(obs_norm.normalize(obs, ppo_cfg.obs_clip))
-
     def run_eval() -> dict:
         model.eval()
-        metrics = evaluator.evaluate(deterministic_policy, global_step)
+        metrics = evaluator.evaluate(deterministic_policy(model, obs_norm, ppo_cfg.obs_clip), global_step)
         model.train()
         return metrics
 

@@ -126,6 +126,25 @@ Every implementation detail that could matter for a report, especially where we 
   frame t + 1 and scores the last step before its reset. Scores of the earlier evaluator (and REPPO's online
   evaluation, also actuated at zero gains) are therefore not comparable with these.
 
+## Checkpoint evaluation (`eval_dexmachina.py`): the reported score
+- `python -m dexhand_ppo.eval_dexmachina --checkpoint <run dir>/checkpoints/final.pt [--wandb]`, in a fresh process:
+  the eval env is rebuilt with `make_eval_env` from the run's `env_spec.json`; `checked_dexmachina_state` warns when
+  the dexmachina commit differs from the run's and refuses a checkout with uncommitted changes (training or now)
+  unless `--allow-dirty-dexmachina`; the checkpoint's hand, clip, seed and `num_envs` must match the run spec (a copied
+  checkpoint is refused). After the env build, `EVAL_SEED` seeds the global generators; then `zero_action_floor` and
+  one episode with the mean action on the same env.
+- Writes `benchmark_trajectory_<checkpoint>_<sha>.npz` and `benchmark_<checkpoint>_<sha>.json` (dexmachina's
+  `BenchmarkEvaluation`: the shared `benchmark/*` metrics and provenance) next to the checkpoint; an existing
+  trajectory for the same checkpoint and commit is refused. `--wandb` logs into the training run (recorded at
+  training start in `wandb_run.json`, not for offline or disabled W&B runs) and resumed before the evaluation, plotted
+  against `benchmark/env_step`. `env_step` is the env steps the checkpoint trained on, the axis to compare methods on;
+  `checkpoint_step` is the PPO iteration and means something else in every method, so it is never compared across
+  methods. The result JSON also records what the evaluation ran on (device, GPU, packages, commits of dexhand-ppo,
+  dexmachina and Genesis), since the score depends on backend and code.
+- On CPU the evaluation of `final.pt` reproduces the run's last online evaluation exactly (test). On GPU the two
+  are not guaranteed to be bit-identical (a fresh process and env); the reported score is the checkpoint
+  evaluation's.
+
 ## Training loop and budget
 - Iterations = `total_steps // (num_envs · num_steps)` (integer; 50M → 381 iterations of 4096 × 32 = 49.9M steps).
 - Evaluation and periodic checkpoints whenever the env-step counter crosses a multiple of their interval, plus at
