@@ -66,7 +66,11 @@ def train(cfg) -> dict:
     # sampling), which would give every run seed the same initial weights and sampling stream.
     seed_everything(cfg.seed)
     iterations = num_iterations(cfg)
-    gamma = resolve_gamma(ppo_cfg.gamma, train_env.task_gamma)
+    try:
+        gamma = resolve_gamma(ppo_cfg.gamma, train_env.task_gamma)
+    except ValueError:
+        train_env.close()  # a DexJoCo pool's workers would otherwise outlive the failed start
+        raise
     if hasattr(train_env, "save_run_spec"):
         train_env.save_run_spec(run_dir / CHECKPOINT_DIRNAME)
     env_description = train_env.describe() if hasattr(train_env, "describe") else {}

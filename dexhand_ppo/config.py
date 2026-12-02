@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from hydra.core.config_store import ConfigStore
+from omegaconf import MISSING
 
 
 @dataclass
@@ -64,11 +65,24 @@ class DexMachinaEnvConfig:
 
 
 @dataclass
+class DexJocoEnvConfig:
+    # A DexJoCo-X task of dexjoco_bench; its spec fixes horizon, discount, layouts and end rule.
+    task: str = "pick_bucket"
+    hand: str = "inspire"
+    worker_python: str = MISSING        # interpreter of the simulator's environment (dexjoco_bench[sim]); per machine
+    # Evaluation pool: each worker holds a simulator of about 1.45 GB; the result does not depend on the count (one
+    # deterministic episode per scene), only the wall time. 5 divides the 50 validation and the 150 test scenes.
+    num_eval_envs: int = 5
+    num_eval_scenes: int = 50           # validation scenes per evaluation during training (never the test scenes)
+
+
+@dataclass
 class EnvConfig:
-    kind: str = "dexmachina"            # dexmachina | gym
+    kind: str = "dexmachina"            # dexmachina | dexjoco | gym
     num_envs: int = 4096
     gym: GymEnvConfig = field(default_factory=GymEnvConfig)
     dexmachina: DexMachinaEnvConfig = field(default_factory=DexMachinaEnvConfig)
+    dexjoco: DexJocoEnvConfig = field(default_factory=DexJocoEnvConfig)
 
 
 @dataclass

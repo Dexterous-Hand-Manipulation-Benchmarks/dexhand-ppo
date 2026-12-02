@@ -148,6 +148,37 @@ Every implementation detail that could matter for a report, especially where we 
   are not guaranteed to be bit-identical (a fresh process and env); the reported score is the checkpoint
   evaluation's.
 
+## DexJoCo adapter (`envs/dexjoco.py`)
+- Env: dexjoco_bench's `DexJocoVecEnv`: one simulator per env in worker processes that run in the simulator's own
+  Python environment (`env.dexjoco.worker_python`); on this side torch tensors on the run's device, same-step
+  autoreset and the ended episode's last obs in `final_obs`. The run chooses task and hand; the task spec fixes
+  horizon, γ, layouts and the end rule. This process and the workers must run the same dexjoco_bench checkout
+  (checked at start-up; the state is in the provenance's env description).
+- Episode ends: success is terminated (reward 1); the horizon is truncated and bootstrapped with γ·V(final_obs), since
+  the observation has no time (start-up error if `bootstrap_truncation` is off); a diverged simulation (NaN) is
+  terminated with reward 0 and a finite final obs, and its row is kept like any other (the team's rule for all
+  methods; `train/episode_nan` gives the rate). Only the end rule `SUCCESS_TERMINATES_HORIZON_TRUNCATES` is accepted,
+  and a non-finite observation from the pool is an error.
+- γ is the task's (`ppo.gamma: null` in `configs/env/dexjoco.yaml`). The reward is the pool's default, upstream's
+  success reward, until a reward is part of the task spec.
+- Episode metrics: `train/return`, `train/length`, and per ended episode `train/episode_success`, `train/episode_nan`
+  and one `train/episode_<name>` per progress measure of the spec (means over the last `log.episode_window`).
+- The training pool's env-step count must equal the trainer's at every iteration (an evaluation on the training
+  pool would show). Resume is refused: a new pool starts the training scene sequence again.
+- Rollout settings (`configs/env/dexjoco.yaml`, placeholders until the team fixes them): 32 envs × 1024 steps (about
+  one episode of 1100-1200 steps) = 32,768 transitions per batch, 10M env steps, evaluation every 1M. With the
+  `default` preset that is 80 updates per batch, 2.4e-3 updates per env transition (DexMachina: 6.1e-4).
+
+## DexJoCo evaluation (`DexJocoEvaluator`)
+- Upstream's protocol (`dexjoco_bench.evaluation.evaluate`): each scene once, deterministic policy (mean action,
+  frozen normaliser), each episode to its first success or the horizon. During training the first `num_eval_scenes`
+  (50) validation scenes, never the test scenes, on a fresh pool of `num_eval_envs` (5) workers that is closed after
+  the evaluation (each worker holds a simulator of about 1.45 GB). Selection metric `eval/success`; also its Wilson
+  95 % interval, return, length, diverged episodes, mean time to success and the mean of each progress measure.
+- Every evaluation's per-episode results go to `eval_results/evaluation_step_<env steps>.json`.
+- Not yet: the reported score, the final checkpoint on the 150 test scenes (a checkpoint evaluation like
+  `eval_dexmachina.py`).
+
 ## Training loop and budget
 - Iterations = `total_steps // (num_envs · num_steps)` (integer; 50M → 381 iterations of 4096 × 32 = 49.9M steps).
 - Evaluation and periodic checkpoints whenever the env-step counter crosses a multiple of their interval, plus at

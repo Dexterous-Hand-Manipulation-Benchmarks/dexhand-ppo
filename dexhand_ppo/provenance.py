@@ -10,9 +10,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 PACKAGES = ("torch", "numpy", "hydra", "omegaconf", "gymnasium", "genesis", "dexmachina", "taichi", "wandb",
-            "dexhand_bench")
+            "dexhand_bench", "dexjoco_bench")
 REPOS = {"dexhand_ppo": "dexhand_ppo", "dexmachina": "dexmachina", "genesis": "genesis",
-         "dexhand_bench": "dexhand_bench"}
+         "dexhand_bench": "dexhand_bench", "dexjoco_bench": "dexjoco_bench"}
 
 
 def _git(path: Path, *args: str) -> str:

@@ -1,0 +1,17 @@
+# @package _global_
+# DexJoCo-X (dexjoco_bench): a pool of CPU simulator workers, one per env, with episodes of about 1100-1200 steps
+# (the task's horizon). Set env.dexjoco.worker_python to the simulator environment's interpreter per machine.
+# Rollout length, env count, budget and evaluation interval are placeholders until the team fixes the DexJoCo run
+# settings; the preset keeps choosing minibatches and epochs. Updates per env transition are logged
+# (ppo/updates_per_env_step).
+env:
+  kind: dexjoco
+  num_envs: 32
+total_steps: 10_000_000
+ppo:
+  gamma: null           # the task's discount (spec.gamma); a value here must equal it
+  num_steps: 1024       # about one episode per env and rollout: batches of 32,768 transitions
+eval:
+  interval_steps: 1_000_000
+checkpoint:
+  interval_steps: 1_000_000

@@ -19,6 +19,11 @@ Inside the dexhand-bench umbrella (installs genesis and dexmachina):
 ```bash
 uv run --exact --extra dexhand-ppo python -m dexhand_ppo.train preset=default env.dexmachina.hand=allegro_hand
 ```
+DexJoCo-X (dexjoco_bench, also in the umbrella's dexhand-ppo extra): the simulator workers run in the simulator's own
+Python environment, whose interpreter the run names:
+```bash
+uv run --exact --extra dexhand-ppo python -m dexhand_ppo.train env=dexjoco env.dexjoco.worker_python=<sim env>/bin/python
+```
 CPU sanity check on Pendulum (standalone):
 ```bash
 uv sync --group dev
