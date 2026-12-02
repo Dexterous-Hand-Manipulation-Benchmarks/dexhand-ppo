@@ -171,3 +171,68 @@ def test_dexjoco_rollouts_hold_an_episode_end_and_meet_the_budget_exactly():
     assert cfg.ppo.gamma is None                      # the task's discount
     assert cfg.ppo.num_steps > 1200                   # DexJoCo episodes run 1100-1200 steps
     assert num_iterations(cfg) * cfg.env.num_envs * cfg.ppo.num_steps == cfg.total_steps
+
+
+def _train_with_sparse_rewards(cfg, monkeypatch):
+    """Runs train() on Pendulum whose raw rewards are zeroed except on chosen rows; returns the metrics lines and the
+    raw rewards the train env returned, per step (a list of (num_envs,) tensors)."""
+    import torch
+
+    import dexhand_ppo.train as train_module
+
+    real_make_envs = train_module.make_envs
+    returned = []
+    num_steps = cfg.ppo.num_steps
+
+    def make_sparse_envs(cfg_):
+        env, evaluator = real_make_envs(cfg_)
+        real_step = env.step
+
+        def step(actions):
+            call = len(returned)
+            obs, rewards, terminated, truncated, info = real_step(actions)
+            rewards = torch.zeros_like(rewards)
+            # first iteration: three rewarded rows mid-rollout; the other rows (in particular the truncation
+            # step 199, where every env ends and gets a bootstrap term) have raw reward 0.
+            if call == 10:
+                rewards[:3] = -1.5
+            # a truncation row that does carry a raw reward counts
+            if call == 199:
+                rewards[5] = -2.0
+            returned.append(rewards.clone())
+            return obs, rewards, terminated, truncated, info
+
+        env.step = step
+        return env, evaluator
+
+    monkeypatch.setattr(train_module, "make_envs", make_sparse_envs)
+    train_module.train(cfg)
+    lines = [json.loads(line) for line in open(f"{cfg.run_dir}/metrics.jsonl")]
+    assert num_steps == 256 and len(returned) == 2 * num_steps
+    return lines, returned
+
+
+def test_rewarded_rows_counts_nonzero_raw_rewards_and_not_bootstrap_only_rows(pendulum_cfg, monkeypatch):
+    """Catches counting scaled/bootstrapped targets (the truncation step would add 16 rows), counting only
+    positive rewards, and counting a single env instead of all num_steps x num_envs rows."""
+    pytest.importorskip("gymnasium")
+    lines, returned = _train_with_sparse_rewards(pendulum_cfg, monkeypatch)
+    num_steps = pendulum_cfg.ppo.num_steps
+    assert lines[0]["train/truncation_bootstraps"] > 0  # the zero-reward truncation rows do get a bootstrap
+    expected = [sum(int((r != 0).sum()) for r in returned[i * num_steps:(i + 1) * num_steps]) for i in range(2)]
+    assert expected == [4, 0]  # fixture: 3 rows at step 10 + the rewarded truncation row; none in iteration 1
+    assert [line["train/rewarded_rows"] for line in lines] == expected
+
+
+def test_every_metrics_line_has_the_learning_signal_diagnostics(pendulum_cfg):
+    pytest.importorskip("gymnasium")
+    import math
+
+    from dexhand_ppo.train import train
+
+    train(pendulum_cfg)
+    lines = [json.loads(line) for line in open(f"{pendulum_cfg.run_dir}/metrics.jsonl")]
+    assert len(lines) == 2
+    for line in lines:
+        assert line["train/rewarded_rows"] >= 0
+        assert math.isfinite(line["ppo/advantage_std_raw"]) and line["ppo/advantage_std_raw"] > 0

@@ -110,7 +110,11 @@ class PPO:
         with torch.no_grad():
             var_ret = data["returns"].var()
             explained_var = 1.0 - (data["returns"] - data["values"]).var() / (var_ret + 1e-8)
+            # Before any normalisation: near zero means the batch's advantages are critic noise, which the
+            # minibatch normalisation would scale up to unit variance (sparse rewards).
+            advantage_std_raw = data["advantages"].std()
         stats.update(learning_rate=self.learning_rate, explained_variance=explained_var.item(),
+                     advantage_std_raw=advantage_std_raw.item(),
                      action_std=self.model.std().mean().item(), minibatch_updates=num_minibatch_updates,
                      epochs_done=epochs_done, stopped_early=float(stopped_early), num_updates=self.num_updates)
         return stats

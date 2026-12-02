@@ -220,6 +220,12 @@ Every implementation detail that could matter for a report, especially where we 
 - Update budget: `ppo/updates_per_env_step` logs the gradient steps per env transition so far (fewer than
   planned when the KL stop cuts epochs); the planned value is `derived.max_updates_per_env_step` in the
   provenance. Methods are compared on it (see the DexJoCo rollout settings).
+- Learning signal per iteration, for sparse rewards (DexJoCo's success reward): `train/rewarded_rows` counts the
+  rollout's transitions with a non-zero raw env reward (a truncation row that only got its bootstrap term does not
+  count); `ppo/advantage_std_raw` is the std of the batch's GAE advantages before normalisation. A batch without
+  rewarded rows and a raw advantage std near zero carries only critic noise, which the per-minibatch advantage
+  normalisation scales to unit variance, so the losses alone do not show it. Logging only: same seed, same metrics
+  and weights as before (checked on Pendulum).
 
 ## Provenance (every run)
 - `config.json`: fully resolved config. `provenance.json`: command, git commit/branch/dirty flag of dexhand-ppo,

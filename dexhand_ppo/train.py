@@ -133,6 +133,8 @@ def train(cfg) -> dict:
         t_sim = t_policy = 0.0
         t_rollout = time.perf_counter()
         num_truncation_bootstraps = 0
+        # raw env rewards, so a truncation row that only got its bootstrap term does not count
+        rewarded_rows = torch.zeros((), dtype=torch.long, device=device)
         for _ in range(ppo_cfg.num_steps):
             t0 = time.perf_counter()
             with torch.no_grad():
@@ -146,6 +148,7 @@ def train(cfg) -> dict:
             t1 = time.perf_counter()
             next_obs, rewards, terminated, truncated, info = train_env.step(actions)
             t2 = time.perf_counter()
+            rewarded_rows += (rewards != 0).sum()
             t_policy += t1 - t0
             t_sim += t2 - t1
             with torch.no_grad():
@@ -173,6 +176,7 @@ def train(cfg) -> dict:
                         for k, v in episode_window.items() if v})
         metrics.update(env_metrics)
         metrics.update({"train/iteration": iteration, "train/truncation_bootstraps": num_truncation_bootstraps,
+                        "train/rewarded_rows": rewarded_rows.item(),
                         # gradient steps per env transition so far (fewer than planned if the KL stop cut epochs)
                         "ppo/updates_per_env_step": algo.num_updates / global_step,
                         "perf/fps": steps_per_iter / (rollout_time + update_time),

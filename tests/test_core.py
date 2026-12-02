@@ -156,6 +156,46 @@ def test_kl_stop_ends_update_early():
     assert stats["stopped_early"] == 1.0 and stats["minibatch_updates"] < 8
 
 
+@pytest.mark.parametrize("normalize_advantage", [True, False])
+@pytest.mark.parametrize("kl_stop", [0.0, 1e-9])
+def test_update_reports_the_unnormalised_std_of_the_whole_batch_advantages(normalize_advantage, kl_stop):
+    # Catches: std of the normalised advantages (always ~1), std of one minibatch, the biased (population) std,
+    # and a stat taken only over the minibatches seen before a KL early stop.
+    buffer = _filled_buffer()
+    expected = buffer.flat()["advantages"].std()
+    assert expected > 0 and abs(expected.item() - 1.0) > 0.05  # distinguishes from a normalised batch
+    algo = _ppo(normalize_advantage=normalize_advantage, kl_stop=kl_stop, lr_schedule="constant")
+    stats = algo.update(buffer, iteration=0)
+    assert (stats["stopped_early"] == 1.0) == (kl_stop > 0)
+    torch.testing.assert_close(torch.tensor(stats["advantage_std_raw"]), expected)
+    assert stats["advantage_std_raw"] != pytest.approx(buffer.flat()["advantages"].std(unbiased=False).item(), rel=1e-4)
+
+
+def test_advantage_std_is_zero_for_a_batch_without_signal():
+    # all-zero rewards, values and no episode ends: advantages are exactly 0, which the metric must show as 0
+    buf = RolloutBuffer(8, 4, 6, 3, "cpu")
+    for _ in range(8):
+        buf.add(torch.randn(4, 6), torch.zeros(4, 3), torch.zeros(4), torch.zeros(4, 3), torch.ones(4, 3),
+                torch.zeros(4), torch.zeros(4), torch.zeros(4))
+    buf.finish(torch.zeros(4), 0.99, 0.95)
+    assert _ppo().update(buf, iteration=0)["advantage_std_raw"] == 0.0
+
+
+def test_update_draws_only_the_minibatch_permutations_from_the_rng():
+    # The diagnostics must not consume random numbers: the torch global RNG is untouched by update, and the
+    # algorithm's generator advanced exactly by one randperm per epoch. Catches a metric that samples (e.g. a
+    # subsampled std) or shuffles with either generator.
+    algo = _ppo(lr_schedule="constant")
+    reference = torch.Generator().manual_seed(0)
+    for _ in range(algo.cfg.num_epochs):
+        minibatch_indices(32, algo.cfg.num_minibatches, reference, "cpu")
+    buffer = _filled_buffer()
+    global_before = torch.get_rng_state()
+    algo.update(buffer, iteration=0)
+    assert torch.equal(torch.get_rng_state(), global_before)
+    assert torch.equal(algo.generator.get_state(), reference.get_state())
+
+
 def test_episode_tracker_emits_finished_episodes():
     tracker = EpisodeTracker(2, "cpu", extra_keys=("task",))
     assert tracker.step(torch.tensor([1.0, 2.0]), torch.tensor([False, False]), {"task": torch.tensor([1.0, 0.0])}) == {}
