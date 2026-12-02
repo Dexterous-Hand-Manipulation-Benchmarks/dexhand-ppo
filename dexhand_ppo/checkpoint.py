@@ -4,6 +4,7 @@ from pathlib import Path
 import torch
 
 CHECKPOINT_DIRNAME = "checkpoints"  # in the run dir; the dexmachina run spec is saved here too
+FINAL_CHECKPOINT = "final.pt"  # saved once after the last iteration; the checkpoint a run reports
 
 
 def save_checkpoint(path, *, model, optimizer, obs_norm, value_norm, iteration: int, global_step: int,

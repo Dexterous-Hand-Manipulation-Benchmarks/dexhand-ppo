@@ -186,8 +186,32 @@ Every implementation detail that could matter for a report, especially where we 
   the evaluation (each worker holds a simulator of about 1.45 GB). Selection metric `eval/success`; also its Wilson
   95 % interval, return, length, diverged episodes, mean time to success and the mean of each progress measure.
 - Every evaluation's per-episode results go to `eval_results/evaluation_step_<env steps>.json`.
-- Not yet: the reported score, the final checkpoint on the 150 test scenes (a checkpoint evaluation like
-  `eval_dexmachina.py`).
+
+## DexJoCo checkpoint evaluation (`eval_dexjoco.py`): the reported score
+- `python -m dexhand_ppo.eval_dexjoco --checkpoint <run dir>/checkpoints/final.pt [--wandb]`, in a fresh process
+  after training: upstream's test scenes (`eval_scenes(task)`, 150 per task), all of them in order, each once, on a
+  pool of its own; the same deterministic policy as the in-training evaluation with the checkpoint's frozen
+  normaliser. Training never plays a test scene; the script refuses to run if a test scene lies in the run's
+  training seed range (recorded spec) or if the task's interface (layouts, horizon, control step, end rule) differs
+  from the one trained on.
+- Reportable only for `final.pt` holding the run's whole budget, evaluated at the dexjoco_bench commit and simulator
+  commit it was trained on, with neither checkout showing problems, on `num_eval_envs` workers and the training
+  device. Why so strict: the success rule lives in dexjoco_bench's code and the simulator, not in the task spec; the
+  policy is called with as many rows as episodes are running, so the pool size can change results at the bit level;
+  and scoring other checkpoints on the test scenes would select on them. Checked on CPU with the real simulator
+  (2026-12-02, 3 test scenes, a briefly trained checkpoint): bit-identical when repeated with the same pool size, but
+  1 vs 3 workers changed one episode's minimum wrist-food distance by 0.3 mm. A failed condition is refused;
+  `--diagnostic` scores it anyway into `diagnostic_<checkpoint>_<sha>.json` with the reasons (never logged to W&B).
+- Result: `benchmark_final_<dexjoco sha>.json` next to the checkpoint (strict JSON): metrics under FlashSAC's final
+  DexJoCo keys (`eval/dexjoco_success_final`, its Wilson 95 % interval `..._ci_low_final`/`..._ci_high_final`,
+  `eval/return_final`, `eval/ep_length_final`, `eval/diverged_final`) plus episodes, mean time to success, progress
+  means, checkpoint iteration and env step; every episode (scene and policy seed, success, steps, return, end cause,
+  progress) for paired and cross-seed statistics; provenance (seed, preset, both checkouts, both specs, worker
+  interpreter and its mujoco version) and what the evaluation ran on (device, threads, matmul precision, commits,
+  packages, hardware). With `--wandb` the metrics go into the run's W&B run and its summary.
+- Floors (constant home posture, uniform random) are not computed per run: dexjoco_bench's `scripts/floor_check.py`
+  per task.
+- FlashSAC scores its final agent at the end of training instead (same scenes, keys, protocol).
 
 ## Training loop and budget
 - Iterations = `total_steps // (num_envs · num_steps)` (integer; 50M → 381 iterations of 4096 × 32 = 49.9M steps).

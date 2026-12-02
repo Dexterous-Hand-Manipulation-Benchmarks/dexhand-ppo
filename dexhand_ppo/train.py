@@ -10,7 +10,7 @@ import numpy as np
 import torch
 from omegaconf import OmegaConf
 
-from dexhand_ppo.checkpoint import CHECKPOINT_DIRNAME, load_checkpoint, save_checkpoint
+from dexhand_ppo.checkpoint import CHECKPOINT_DIRNAME, FINAL_CHECKPOINT, load_checkpoint, save_checkpoint
 from dexhand_ppo.config import register_configs
 from dexhand_ppo.envs import make_envs
 from dexhand_ppo.metrics import MetricLogger
@@ -196,7 +196,7 @@ def train(cfg) -> dict:
                                                            "ppo/kl", "ppo/learning_rate", "perf/fps")
                          if k in metrics))
 
-    save("final.pt", iterations)
+    save(FINAL_CHECKPOINT, iterations)
     logger.close()
     train_env.close()
     if evaluator is not None:

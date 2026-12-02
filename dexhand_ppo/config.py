@@ -70,8 +70,9 @@ class DexJocoEnvConfig:
     task: str = "pick_bucket"
     hand: str = "inspire"
     worker_python: str = MISSING        # interpreter of the simulator's environment (dexjoco_bench[sim]); per machine
-    # Evaluation pool: each worker holds a simulator of about 1.45 GB; the result does not depend on the count (one
-    # deterministic episode per scene), only the wall time. 5 divides the 50 validation and the 150 test scenes.
+    # Evaluation pool: each worker holds a simulator of about 1.45 GB. The count changes results at the bit level (the
+    # policy sees as many rows as episodes run), so a reported score uses this value. 5 divides the 50 validation and
+    # the 150 test scenes.
     num_eval_envs: int = 5
     num_eval_scenes: int = 50           # validation scenes per evaluation during training (never the test scenes)
 
