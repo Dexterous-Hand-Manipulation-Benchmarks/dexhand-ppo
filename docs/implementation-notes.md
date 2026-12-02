@@ -149,6 +149,9 @@ Every implementation detail that could matter for a report, especially where we 
 - Iterations = `total_steps // (num_envs · num_steps)` (integer; 50M → 381 iterations of 4096 × 32 = 49.9M steps).
 - Evaluation and periodic checkpoints whenever the env-step counter crosses a multiple of their interval, plus at
   the end. `best.pt` by the evaluator's selection metric (for inspection); `final.pt` is the one to report.
+- Update budget: `ppo/updates_per_env_step` logs the gradient steps per env transition so far (fewer than
+  planned when the KL stop cuts epochs); the planned value is `derived.max_updates_per_env_step` in the
+  provenance. Methods are compared on it (see the DexJoCo rollout settings).
 
 ## Provenance (every run)
 - `config.json`: fully resolved config. `provenance.json`: command, git commit/branch/dirty flag of dexhand-ppo,

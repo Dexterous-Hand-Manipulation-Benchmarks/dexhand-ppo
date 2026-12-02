@@ -17,7 +17,7 @@ from dexhand_ppo.networks import ActorCritic, deterministic_policy
 from dexhand_ppo.normalizers import Identity, RunningMeanStd, observation_normalizer
 from dexhand_ppo.ppo import PPO
 from dexhand_ppo.provenance import write_provenance
-from dexhand_ppo.storage import RolloutBuffer
+from dexhand_ppo.storage import RolloutBuffer, step_targets
 
 register_configs()
 
@@ -60,7 +60,9 @@ def train(cfg) -> dict:
         "derived": {"iterations": iterations, "env_steps": iterations * cfg.env.num_envs * ppo_cfg.num_steps,
                     "batch_size": cfg.env.num_envs * ppo_cfg.num_steps,
                     "minibatch_size": cfg.env.num_envs * ppo_cfg.num_steps // ppo_cfg.num_minibatches,
-                    "max_updates": iterations * ppo_cfg.num_epochs * ppo_cfg.num_minibatches},
+                    "max_updates": iterations * ppo_cfg.num_epochs * ppo_cfg.num_minibatches,
+                    "max_updates_per_env_step": ppo_cfg.num_epochs * ppo_cfg.num_minibatches
+                    / (cfg.env.num_envs * ppo_cfg.num_steps)},
     })
 
     model = ActorCritic(train_env.obs_dim, train_env.action_dim, cfg.net).to(device)
@@ -89,6 +91,9 @@ def train(cfg) -> dict:
                         learning_rate=algo.learning_rate, num_updates=algo.num_updates,
                         env_state=train_env.state_dict() if hasattr(train_env, "state_dict") else {},
                         resolved_cfg=resolved)
+
+    def value_of(raw_obs: torch.Tensor) -> torch.Tensor:
+        return value_norm.denormalize(model.value(obs_norm.normalize(raw_obs, ppo_cfg.obs_clip)))
 
     def run_eval() -> dict:
         model.eval()
@@ -124,21 +129,17 @@ def train(cfg) -> dict:
             t_policy += t1 - t0
             t_sim += t2 - t1
             with torch.no_grad():
-                scaled = rewards * ppo_cfg.reward_scale
-                if ppo_cfg.bootstrap_truncation and "final_obs" in info:
-                    mask = truncated & ~terminated & info["final_obs_mask"]
-                    if mask.any():
-                        final_n = obs_norm.normalize(info["final_obs"][mask], ppo_cfg.obs_clip)
-                        scaled[mask] += ppo_cfg.gamma * value_norm.denormalize(model.value(final_n))
-                        num_truncation_bootstraps += int(mask.sum())
-                dones = (terminated | truncated).float()
+                scaled, dones, num_bootstraps = step_targets(
+                    rewards, terminated, truncated, info, value_of, ppo_cfg.gamma, ppo_cfg.reward_scale,
+                    ppo_cfg.bootstrap_truncation)
+                num_truncation_bootstraps += num_bootstraps
                 buffer.add(obs_n, actions, log_probs, mu, dist.stddev, values, scaled, dones)
             for key, vals in info.get("episode", {}).items():
                 episode_window[key].extend(vals.tolist())
             obs = next_obs
             global_step += train_env.num_envs
         with torch.no_grad():
-            last_values = value_norm.denormalize(model.value(obs_norm.normalize(obs, ppo_cfg.obs_clip)))
+            last_values = value_of(obs)
         buffer.finish(last_values, ppo_cfg.gamma, ppo_cfg.gae_lambda)
         rollout_time = time.perf_counter() - t_rollout
 
@@ -152,6 +153,8 @@ def train(cfg) -> dict:
                         for k, v in episode_window.items() if v})
         metrics.update(env_metrics)
         metrics.update({"train/iteration": iteration, "train/truncation_bootstraps": num_truncation_bootstraps,
+                        # gradient steps per env transition so far (fewer than planned if the KL stop cut epochs)
+                        "ppo/updates_per_env_step": algo.num_updates / global_step,
                         "perf/fps": steps_per_iter / (rollout_time + update_time),
                         "perf/sim_fps": steps_per_iter / max(t_sim, 1e-9), "perf/rollout_s": rollout_time,
                         "perf/policy_s": t_policy, "perf/update_s": update_time})

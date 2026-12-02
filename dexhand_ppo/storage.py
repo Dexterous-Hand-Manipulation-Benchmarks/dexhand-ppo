@@ -22,6 +22,24 @@ def compute_gae(rewards, values, dones, last_values, gamma: float, lam: float):
     return advantages, advantages + values
 
 
+def step_targets(rewards, terminated, truncated, info: dict, value_of, gamma: float, reward_scale: float,
+                 bootstrap_truncation: bool):
+    """Rewards and done flags of one rollout step, as ``compute_gae`` takes them.
+
+    Rewards are scaled by ``reward_scale``. A truncated (not terminated) env with a reported final obs gets
+    ``gamma * value_of(final_obs)`` added, since the episode would have gone on; every end cuts the GAE trace.
+    ``value_of`` maps raw observations to denormalised values. Returns (rewards, dones, number of bootstrapped envs).
+    """
+    scaled = rewards * reward_scale
+    num_bootstraps = 0
+    if bootstrap_truncation and "final_obs" in info:
+        mask = truncated & ~terminated & info["final_obs_mask"]
+        if mask.any():
+            scaled[mask] += gamma * value_of(info["final_obs"][mask])
+            num_bootstraps = int(mask.sum())
+    return scaled, (terminated | truncated).float(), num_bootstraps
+
+
 def minibatch_indices(batch_size: int, num_minibatches: int, generator: torch.Generator, device):
     """Random partition of range(batch_size) into num_minibatches equal parts (each index exactly once)."""
     if batch_size % num_minibatches != 0:

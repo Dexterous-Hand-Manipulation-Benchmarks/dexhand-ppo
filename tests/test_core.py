@@ -11,7 +11,7 @@ from dexhand_ppo.config import NetConfig, PPOConfig
 from dexhand_ppo.networks import ActorCritic
 from dexhand_ppo.normalizers import Identity, RunningMeanStd
 from dexhand_ppo.ppo import PPO, adapt_learning_rate, bounds_loss, gaussian_kl
-from dexhand_ppo.storage import RolloutBuffer, compute_gae, minibatch_indices
+from dexhand_ppo.storage import RolloutBuffer, compute_gae, minibatch_indices, step_targets
 from dexhand_ppo.vec_env import EpisodeTracker
 
 GAMMA, LAM = 0.9, 0.8
@@ -30,6 +30,23 @@ def test_gae_matches_hand_computation():
     expected = torch.tensor([[d0 + GAMMA * LAM * d1], [d1], [d2]])
     torch.testing.assert_close(adv, expected)
     torch.testing.assert_close(ret, expected + values)
+
+
+def test_step_targets_bootstrap_only_truncations_from_their_final_obs():
+    # envs: running, truncated, terminated, truncated in the same step as terminated
+    rewards = torch.tensor([1.0, 2.0, 3.0, 4.0])
+    terminated = torch.tensor([False, False, True, True])
+    truncated = torch.tensor([False, True, False, True])
+    final_obs = torch.tensor([[0.0], [7.0], [8.0], [9.0]])
+    info = {"final_obs": final_obs, "final_obs_mask": terminated | truncated}
+    value_of = lambda obs: 10.0 * obs[:, 0]  # noqa: E731
+    scaled, dones, num = step_targets(rewards, terminated, truncated, info, value_of, GAMMA, 0.5, True)
+    torch.testing.assert_close(scaled, torch.tensor([0.5, 1.0 + GAMMA * 70.0, 1.5, 2.0]))
+    torch.testing.assert_close(dones, torch.tensor([0.0, 1.0, 1.0, 1.0]))
+    assert num == 1
+    scaled_off, _, num_off = step_targets(rewards, terminated, truncated, info, value_of, GAMMA, 0.5, False)
+    torch.testing.assert_close(scaled_off, rewards * 0.5)
+    assert num_off == 0
 
 
 def test_gae_envs_are_independent():
