@@ -160,14 +160,15 @@ Every implementation detail that could matter for a report, especially where we 
   methods; `train/episode_nan` gives the rate). Only the end rule `SUCCESS_TERMINATES_HORIZON_TRUNCATES` is accepted,
   and a non-finite observation from the pool is an error.
 - γ is the task's (`ppo.gamma: null` in `configs/env/dexjoco.yaml`). The reward is the pool's default, upstream's
-  success reward, until a reward is part of the task spec.
+  success reward (its repr is in the provenance), until a reward is part of the task spec.
 - Episode metrics: `train/return`, `train/length`, and per ended episode `train/episode_success`, `train/episode_nan`
   and one `train/episode_<name>` per progress measure of the spec (means over the last `log.episode_window`).
 - The training pool's env-step count must equal the trainer's at every iteration (an evaluation on the training
   pool would show). Resume is refused: a new pool starts the training scene sequence again.
-- Rollout settings (`configs/env/dexjoco.yaml`, placeholders until the team fixes them): 32 envs × 1024 steps (about
-  one episode of 1100-1200 steps) = 32,768 transitions per batch, 10M env steps, evaluation every 1M. With the
-  `default` preset that is 80 updates per batch, 2.4e-3 updates per env transition (DexMachina: 6.1e-4).
+- Rollout settings (`configs/env/dexjoco.yaml`, placeholders until the team fixes them): 32 envs × 1250 steps (longer
+  than an episode of 1100-1200 steps, so every rollout holds an episode end) = 40,000 transitions per batch; the 10M
+  budget is exactly 250 iterations; evaluation every 1M. With the `default` preset that is 80 updates of 2,500 rows
+  per batch, 2.0e-3 updates per env transition (DexMachina: 6.1e-4); every transition is used `num_epochs` (5) times.
 
 ## DexJoCo evaluation (`DexJocoEvaluator`)
 - Upstream's protocol (`dexjoco_bench.evaluation.evaluate`): each scene once, deterministic policy (mean action,

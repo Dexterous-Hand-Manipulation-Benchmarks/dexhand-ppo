@@ -1,9 +1,9 @@
 """Training entry point: ``python -m dexhand_ppo.train [preset=...] [env=...] [key=value ...]``."""
 import random
 import time
-from typing import Optional
 from collections import defaultdict, deque
 from pathlib import Path
+from typing import Optional
 
 import hydra
 import numpy as np
@@ -76,7 +76,8 @@ def train(cfg) -> dict:
     env_description = train_env.describe() if hasattr(train_env, "describe") else {}
     provenance = write_provenance(str(run_dir), resolved, extra={
         "env": env_description,
-        "derived": {"gamma": gamma, "iterations": iterations, "env_steps": iterations * cfg.env.num_envs * ppo_cfg.num_steps,
+        "derived": {"gamma": gamma, "iterations": iterations,
+                    "env_steps": iterations * cfg.env.num_envs * ppo_cfg.num_steps,
                     "batch_size": cfg.env.num_envs * ppo_cfg.num_steps,
                     "minibatch_size": cfg.env.num_envs * ppo_cfg.num_steps // ppo_cfg.num_minibatches,
                     "max_updates": iterations * ppo_cfg.num_epochs * ppo_cfg.num_minibatches,

@@ -25,7 +25,7 @@ from dexhand_ppo.vec_env import EpisodeTracker
 
 EVAL_DIRNAME = "eval_results"                      # in the run dir
 EVAL_FILENAME = "evaluation_step_{step}.json"      # env steps at the evaluation
-# info["log"] keys of the pool that are not progress measures; the episode length comes from the EpisodeTracker.
+# The pool's info["log"] key not forwarded per episode: the EpisodeTracker already reports the length.
 EPISODE_LENGTH_LOG = "episode_length"
 
 
@@ -56,7 +56,8 @@ def check_task(spec, bootstrap_truncation: bool) -> None:
     if not bootstrap_truncation:
         raise ValueError("ppo.bootstrap_truncation is false, but DexJoCo ends episodes at its horizon without a "
                          "terminal state: the horizon step's target would drop gamma * V(final_obs), and the critic "
-                         "would see the same observation with two different targets. Set ppo.bootstrap_truncation=true.")
+                         "would see the same observation with two different targets. "
+                         "Set ppo.bootstrap_truncation=true.")
 
 
 def build_pool(dexjoco_cfg, num_envs: int, run_seed: int, device: torch.device):
@@ -142,8 +143,11 @@ class DexJocoTrainEnv:
         self.pool.close()
 
     def describe(self) -> dict:
+        from dexjoco_bench.pool import DEFAULT_REWARD
+
+        # build_pool passes no reward, so the pool trains on its default
         return {"kind": "dexjoco", "spec": _jsonable(self.spec), "dexjoco_bench": self.checkout,
-                "reward": "pool default (upstream success reward)", "obs_dim": self.obs_dim,
+                "reward": repr(DEFAULT_REWARD), "obs_dim": self.obs_dim,
                 "action_dim": self.action_dim}
 
 
@@ -175,7 +179,7 @@ class DexJocoEvaluator:
         return evaluation_metrics(result)
 
     def close(self) -> None:
-        pass  # nothing is kept between evaluations
+        pass  # the trainer closes every evaluator; this one keeps no pool between evaluations
 
 
 def evaluation_metrics(result) -> dict:
@@ -194,20 +198,19 @@ def evaluation_metrics(result) -> dict:
 
 
 def make_dexjoco_envs(cfg):
+    from dexjoco_bench.eval_protocol import validation_scenes
+
     d = cfg.env.dexjoco
     device = torch.device(cfg.device)
     checkout = dexjoco_checkout(d.worker_python)
+    # everything that can fail without a pool comes first, so no worker outlives a failed start
+    scenes = validation_scenes(d.task, d.num_eval_scenes) if cfg.eval.enabled else None
     pool = build_pool(d, cfg.env.num_envs, cfg.seed, device)
     try:
         train_env = DexJocoTrainEnv(cfg, pool, checkout)
-    except ValueError:
+    except BaseException:
         pool.close()
         raise
-    evaluator = None
-    if cfg.eval.enabled:
-        from dexjoco_bench.eval_protocol import validation_scenes
-
-        evaluator = DexJocoEvaluator(lambda: build_pool(d, d.num_eval_envs, cfg.seed, device),
-                                     validation_scenes(d.task, d.num_eval_scenes),
-                                     Path(cfg.run_dir) / EVAL_DIRNAME)
+    evaluator = (DexJocoEvaluator(lambda: build_pool(d, d.num_eval_envs, cfg.seed, device), scenes,
+                                  Path(cfg.run_dir) / EVAL_DIRNAME) if cfg.eval.enabled else None)
     return train_env, evaluator

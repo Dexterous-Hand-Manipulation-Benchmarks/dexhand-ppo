@@ -156,3 +156,12 @@ def test_the_task_discount_is_used_and_a_conflicting_config_value_fails():
         resolve_gamma(0.99, 0.997)
     with pytest.raises(ValueError, match="defines none"):
         resolve_gamma(None, None)
+
+
+def test_dexjoco_rollouts_hold_an_episode_end_and_meet_the_budget_exactly():
+    from dexhand_ppo.train import num_iterations
+
+    cfg = _compose(["env=dexjoco"])
+    assert cfg.ppo.gamma is None                      # the task's discount
+    assert cfg.ppo.num_steps > 1200                   # DexJoCo episodes run 1100-1200 steps
+    assert num_iterations(cfg) * cfg.env.num_envs * cfg.ppo.num_steps == cfg.total_steps

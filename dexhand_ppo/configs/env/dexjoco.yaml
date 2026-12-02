@@ -10,7 +10,9 @@ env:
 total_steps: 10_000_000
 ppo:
   gamma: null           # the task's discount (spec.gamma); a value here must equal it
-  num_steps: 1024       # about one episode per env and rollout: batches of 32,768 transitions
+  # longer than an episode, so every rollout holds an episode end; 32 x 1250 = 40,000 steps per iteration, so the
+  # 10M budget is exactly 250 iterations
+  num_steps: 1250
 eval:
   interval_steps: 1_000_000
 checkpoint:

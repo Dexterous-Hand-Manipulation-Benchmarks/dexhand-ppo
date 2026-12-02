@@ -1,4 +1,5 @@
-"""Env adapters. Imported lazily by ``make_envs`` so the core never needs genesis/dexmachina, dexjoco_bench or gymnasium."""
+"""Env adapters. Imported lazily by ``make_envs`` so the core never needs genesis/dexmachina, dexjoco_bench or
+gymnasium."""
 
 
 def make_envs(cfg):
