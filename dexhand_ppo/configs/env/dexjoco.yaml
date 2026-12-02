@@ -13,6 +13,15 @@ ppo:
   # longer than an episode, so every rollout holds an episode end; 32 x 1250 = 40,000 steps per iteration, so the
   # 10M budget is exactly 250 iterations
   num_steps: 1250
+  # The reward arrives only at success, up to ~1200 steps away. With gamma 0.997, lambda 0.95 lets the advantage look
+  # ~1/(1-gamma*lambda) = 19 steps ahead, 0.98 about 43: more credit per iteration in a 250-iteration run, at some
+  # extra variance (0.99, ~77 steps, would add more). Chosen before any run, not tuned on curves.
+  gae_lambda: 0.98
+net:
+  # Actions are clipped to [-1, 1] and the hand targets are absolute: with std 1.0 about 32 % of samples per
+  # dimension clip and the fingers jump across their full range every control step, which hinders grasping and
+  # drives the simulation towards divergence. 0.5 still covers the range. Chosen before any run, not tuned.
+  init_std: 0.5
 eval:
   interval_steps: 1_000_000
 checkpoint:

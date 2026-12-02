@@ -159,6 +159,15 @@ Every implementation detail that could matter for a report, especially where we 
   terminated with reward 0 and a finite final obs, and its row is kept like any other (the team's rule for all
   methods; `train/episode_nan` gives the rate). Only the end rule `SUCCESS_TERMINATES_HORIZON_TRUNCATES` is accepted,
   and a non-finite observation from the pool is an error.
+- PPO settings for DexJoCo (`configs/env/dexjoco.yaml`, override every preset; chosen 2026-12-02 before any run,
+  from these arguments, not tuned on learning curves):
+  - GAE λ 0.98 (DexMachina 0.95): the reward comes only at success, up to ~1200 steps away; with γ 0.997 the
+    advantage looks about 1/(1−γλ) steps ahead, 19 at 0.95 and 43 at 0.98, so more credit reaches earlier steps
+    in each of the 250 iterations, at some extra variance (0.99, ~77 steps, would add more).
+  - Initial std 0.5 (DexMachina 1.0): actions are clipped to [−1, 1] and the hand targets are absolute, so with
+    std 1.0 about 32 % of samples per dimension clip and the fingers jump across their whole range every control
+    step, which hinders grasping and drives the simulation towards divergence. For comparison, FastTD3 explores
+    with noise of at most 0.4 and FlashSAC squashes its actions.
 - γ is the task's (`ppo.gamma: null` in `configs/env/dexjoco.yaml`). The reward is the pool's default, upstream's
   success reward (its repr is in the provenance), until a reward is part of the task spec.
 - Episode metrics: `train/return`, `train/length`, and per ended episode `train/episode_success`, `train/episode_nan`

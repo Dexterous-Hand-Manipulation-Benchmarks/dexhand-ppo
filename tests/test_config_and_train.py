@@ -158,6 +158,12 @@ def test_the_task_discount_is_used_and_a_conflicting_config_value_fails():
         resolve_gamma(None, None)
 
 
+@pytest.mark.parametrize("preset", PRESET_UPDATES_PER_ITERATION)
+def test_dexjoco_lambda_and_initial_std_hold_under_every_preset(preset):
+    cfg = _compose(["env=dexjoco", f"preset={preset}"])
+    assert (cfg.ppo.gae_lambda, cfg.net.init_std) == (0.98, 0.5)
+
+
 def test_dexjoco_rollouts_hold_an_episode_end_and_meet_the_budget_exactly():
     from dexhand_ppo.train import num_iterations
 
