@@ -144,3 +144,15 @@ def test_the_recorded_wandb_run_reads_back(tmp_path):
     assert read_wandb_run(tmp_path) == {"id": "abc123", "project": "proj", "entity": None}  # "" = default entity
     with pytest.raises(FileExistsError, match="another W&B run"):
         write_wandb_run(tmp_path, SimpleNamespace(**online))
+
+
+def test_the_task_discount_is_used_and_a_conflicting_config_value_fails():
+    from dexhand_ppo.train import resolve_gamma
+
+    assert resolve_gamma(None, 0.997) == 0.997      # env config sets ppo.gamma: null -> the task's
+    assert resolve_gamma(0.997, 0.997) == 0.997
+    assert resolve_gamma(0.99, None) == 0.99         # DexMachina and gym tasks define no discount
+    with pytest.raises(ValueError, match="task defines gamma 0.997"):
+        resolve_gamma(0.99, 0.997)
+    with pytest.raises(ValueError, match="defines none"):
+        resolve_gamma(None, None)

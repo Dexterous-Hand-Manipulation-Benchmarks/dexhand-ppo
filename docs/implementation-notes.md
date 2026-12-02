@@ -35,6 +35,9 @@ Every implementation detail that could matter for a report, especially where we 
   exact; same as rl_games and FastTD3).
 
 ## Returns and value targets
+- γ: the task's own discount when the env defines one (`task_gamma`; DexJoCo's `spec.gamma`, with `ppo.gamma: null`
+  in its env config), else `ppo.gamma`. A config value that differs from the task's is an error, so every
+  method trains with the task's discount. The resolved value is `derived.gamma` in the provenance.
 - GAE(γ, λ) with V(s_T) bootstrap after the last rollout step (`storage.compute_gae`).
 - Value normalisation (`normalize_value`): the critic predicts normalised values; GAE uses denormalised values. In
   the update, the return normaliser is first updated with the batch's returns, then targets and old values are

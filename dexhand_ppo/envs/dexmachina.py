@@ -74,6 +74,7 @@ class DexMachinaTrainEnv:
         self.spec = vec_env.spec
         self.env = vec_env.env
         self.num_envs = self.env.num_envs
+        self.task_gamma = None
         self.obs_dim = int(self.env.num_obs)
         self.action_dim = int(self.env.action_dim)
         self.max_episode_length = int(self.env.max_episode_length)

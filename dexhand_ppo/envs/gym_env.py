@@ -20,6 +20,7 @@ class GymVecEnv:
     def __init__(self, env_id: str, num_envs: int, seed: int, device):
         self.envs = _make_vec(env_id, num_envs, seed)
         self.num_envs = num_envs
+        self.task_gamma = None
         self.device = torch.device(device)
         space = self.envs.single_action_space
         self.low = torch.as_tensor(space.low, dtype=torch.float32, device=self.device)

@@ -1,6 +1,7 @@
 """Training entry point: ``python -m dexhand_ppo.train [preset=...] [env=...] [key=value ...]``."""
 import random
 import time
+from typing import Optional
 from collections import defaultdict, deque
 from pathlib import Path
 
@@ -36,6 +37,19 @@ def num_iterations(cfg) -> int:
     return iterations
 
 
+def resolve_gamma(config_gamma: Optional[float], task_gamma: Optional[float]) -> float:
+    """The run's discount: the task's own if it defines one, else ``ppo.gamma``."""
+    if task_gamma is None:
+        if config_gamma is None:
+            raise ValueError("ppo.gamma is null, which means 'the task's discount', but this env's task defines none. "
+                             "Set ppo.gamma.")
+        return config_gamma
+    if config_gamma is not None and config_gamma != task_gamma:
+        raise ValueError(f"ppo.gamma is {config_gamma} but the task defines gamma {task_gamma}; every method trains "
+                         "with the task's discount. Remove the ppo.gamma override (the env config sets it to null).")
+    return task_gamma
+
+
 def crossed(prev_step: int, step: int, interval: int) -> bool:
     return interval > 0 and prev_step // interval != step // interval
 
@@ -52,12 +66,13 @@ def train(cfg) -> dict:
     # sampling), which would give every run seed the same initial weights and sampling stream.
     seed_everything(cfg.seed)
     iterations = num_iterations(cfg)
+    gamma = resolve_gamma(ppo_cfg.gamma, train_env.task_gamma)
     if hasattr(train_env, "save_run_spec"):
         train_env.save_run_spec(run_dir / CHECKPOINT_DIRNAME)
     env_description = train_env.describe() if hasattr(train_env, "describe") else {}
     provenance = write_provenance(str(run_dir), resolved, extra={
         "env": env_description,
-        "derived": {"iterations": iterations, "env_steps": iterations * cfg.env.num_envs * ppo_cfg.num_steps,
+        "derived": {"gamma": gamma, "iterations": iterations, "env_steps": iterations * cfg.env.num_envs * ppo_cfg.num_steps,
                     "batch_size": cfg.env.num_envs * ppo_cfg.num_steps,
                     "minibatch_size": cfg.env.num_envs * ppo_cfg.num_steps // ppo_cfg.num_minibatches,
                     "max_updates": iterations * ppo_cfg.num_epochs * ppo_cfg.num_minibatches,
@@ -130,7 +145,7 @@ def train(cfg) -> dict:
             t_sim += t2 - t1
             with torch.no_grad():
                 scaled, dones, num_bootstraps = step_targets(
-                    rewards, terminated, truncated, info, value_of, ppo_cfg.gamma, ppo_cfg.reward_scale,
+                    rewards, terminated, truncated, info, value_of, gamma, ppo_cfg.reward_scale,
                     ppo_cfg.bootstrap_truncation)
                 num_truncation_bootstraps += num_bootstraps
                 buffer.add(obs_n, actions, log_probs, mu, dist.stddev, values, scaled, dones)
@@ -140,7 +155,7 @@ def train(cfg) -> dict:
             global_step += train_env.num_envs
         with torch.no_grad():
             last_values = value_of(obs)
-        buffer.finish(last_values, ppo_cfg.gamma, ppo_cfg.gae_lambda)
+        buffer.finish(last_values, gamma, ppo_cfg.gae_lambda)
         rollout_time = time.perf_counter() - t_rollout
 
         t_update = time.perf_counter()

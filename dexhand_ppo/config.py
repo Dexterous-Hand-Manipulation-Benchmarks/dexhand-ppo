@@ -14,7 +14,7 @@ class PPOConfig:
     num_steps: int = 32                 # rollout length T per env and iteration
     num_minibatches: int = 16           # minibatches per epoch, independent of num_envs (unlike rl_games)
     num_epochs: int = 5                 # passes over each rollout batch
-    gamma: float = 0.99
+    gamma: Optional[float] = 0.99       # null: the env's task defines it (DexJoCo); a value must then match it
     gae_lambda: float = 0.95
     clip_ratio: float = 0.2
     value_coef: float = 1.0             # loss = value_coef * 0.5 * MSE (rl_games: critic_coef 4 with the same 0.5)

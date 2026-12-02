@@ -15,6 +15,7 @@ class VecEnv(Protocol):
     """
 
     num_envs: int
+    task_gamma: Optional[float]  # the task's own discount, which the run must use; None if the task defines none
     obs_dim: int
     action_dim: int
     device: torch.device
