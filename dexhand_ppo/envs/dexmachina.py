@@ -16,6 +16,7 @@ from dataclasses import fields, replace
 from pathlib import Path
 from types import MappingProxyType
 
+import numpy as np
 import torch
 
 from dexhand_ppo.vec_env import EpisodeTracker
@@ -67,6 +68,16 @@ def run_spec(cfg):
                          "through env.dexmachina.hand/clip, seed and env.num_envs, so that the checkpoint and run "
                          "spec checks compare against the values the run trained with.")
     return replace(spec, **overrides)
+
+
+def gate_inputs(curriculum) -> dict:
+    """Two of the gated schedules' inputs: the task-reward and episode-length deques' fill (a reduction needs full
+    deques, which fill only on episode ends) and means. The other gates (imi/bc/con deques, reward gradient, waiting
+    and spacing) are not shown. NaN while a deque is empty, so that no mean reads as a real 0."""
+    task, lengths = curriculum.rew_deques["task"], curriculum.ep_lens
+    return {"curriculum/task_deque_len": len(task), "curriculum/ep_len_deque_len": len(lengths),
+            "curriculum/task_rew_mean": float(np.mean(task)) if task else float("nan"),
+            "curriculum/ep_len_mean": float(np.mean(lengths)) if lengths else float("nan")}
 
 
 class DexMachinaTrainEnv:
@@ -141,6 +152,8 @@ class DexMachinaTrainEnv:
 
         epoch = min(global_step * self.max_epochs // self.total_env_steps, self.max_epochs)
         curriculum = self._curriculum()
+        if curriculum is not None and curriculum.schedule != "fixed":
+            metrics.update(gate_inputs(curriculum))     # what the gates see at this call, before it may clear them
         if curriculum is not None and epoch > self.current_epoch:
             before = dict(curriculum.curr_gains)
             self.env.set_curriculum(epoch)

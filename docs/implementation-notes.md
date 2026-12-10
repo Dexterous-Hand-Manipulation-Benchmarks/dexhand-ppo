@@ -104,6 +104,10 @@ Every implementation detail that could matter for a report, especially where we 
   calls over a 50M run; the spacing between reductions is counted in epochs since dexmachina `38ff004`). Logged:
   `curriculum/epoch`, `curriculum/num_reductions` (calls that lowered the gains), `curriculum/num_dialbacks` (raised
   them), `curriculum/hard_stop_applied` (gains zeroed by the hard stop after zero_epoch), `env/kp|kv|fr` (upper bounds).
+  Under the gated schedules also two of the gates' inputs before each call (task reward and episode length
+  only; the imi/bc/con deques, the reward gradient, waiting and spacing are not shown): `curriculum/task_deque_len`,
+  `curriculum/ep_len_deque_len` (a reduction needs full deques, which fill only on episode ends),
+  `curriculum/task_rew_mean`, `curriculum/ep_len_mean` (NaN while empty).
 - Resume restores the counters and gains (and re-applies them to the object); the curriculum's reward and length
   deques start empty again.
 - Task variants: `env.dexmachina.spec_overrides` replaces EnvSpec fields on top of the benchmark task (empty for
