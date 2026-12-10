@@ -1,6 +1,6 @@
 """DexJoCo-X adapter: the worker pool, its end causes, episode metrics and the evaluation on upstream's scenes.
 
-The env is dexjoco_bench's ``DexJocoVecEnv``: one simulator per env in worker processes that run in the simulator's
+The env is dexjoco_env's ``DexJocoVecEnv``: one simulator per env in worker processes that run in the simulator's
 own Python environment (``env.dexjoco.worker_python``); on this side torch tensors on the run's device, same-step
 autoreset and the ended episode's last observation in ``final_obs``.
 
@@ -41,13 +41,13 @@ def _plain(value):
 
 
 def _jsonable(dataclass_instance) -> dict:
-    """A frozen dataclass of dexjoco_bench (spec, results, checkout state) as plain JSON types."""
+    """A frozen dataclass of dexjoco_env (spec, results, checkout state) as plain JSON types."""
     return _plain(asdict(dataclass_instance))
 
 
 def check_task(spec, bootstrap_truncation: bool) -> None:
     """Raises unless the task ends episodes the way this adapter's targets assume."""
-    from dexjoco_bench.spec import EndSemantics
+    from dexjoco_env.spec import EndSemantics
 
     if spec.end_semantics is not EndSemantics.SUCCESS_TERMINATES_HORIZON_TRUNCATES:
         raise ValueError(f"task {spec.task!r} reports its episode ends as {spec.end_semantics.name}; dexhand-ppo's "
@@ -61,30 +61,30 @@ def check_task(spec, bootstrap_truncation: bool) -> None:
 
 
 def build_pool(dexjoco_cfg, num_envs: int, run_seed: int, device: torch.device):
-    from dexjoco_bench.pool import DexJocoVecEnv
-    from dexjoco_bench.simulation import UpstreamFactory
+    from dexjoco_env.pool import DexJocoVecEnv
+    from dexjoco_env.simulation import UpstreamFactory
 
     return DexJocoVecEnv(UpstreamFactory(dexjoco_cfg.task, dexjoco_cfg.hand), dexjoco_cfg.worker_python, num_envs,
                          run_seed, str(device))
 
 
 def dexjoco_checkout(worker_python: str) -> dict:
-    """The dexjoco_bench checkout of this process; raises unless the workers' interpreter reports the same.
+    """The dexjoco_env checkout of this process; raises unless the workers' interpreter reports the same.
 
     The factory and the reward are pickled by module path, so both sides must run the same code.
     """
-    from dexjoco_bench.version import CheckoutState, checkout_state
+    from dexjoco_env.version import CheckoutState, checkout_state
 
     client = checkout_state()
-    reported = subprocess.run([worker_python, "-m", "dexjoco_bench.version"], capture_output=True, text=True,
+    reported = subprocess.run([worker_python, "-m", "dexjoco_env.version"], capture_output=True, text=True,
                               check=False)
     if reported.returncode != 0:
-        raise RuntimeError(f"{worker_python} cannot report its dexjoco_bench checkout ({reported.stderr.strip()}). "
-                           "env.dexjoco.worker_python must be the interpreter of the environment where dexjoco_bench "
+        raise RuntimeError(f"{worker_python} cannot report its dexjoco_env checkout ({reported.stderr.strip()}). "
+                           "env.dexjoco.worker_python must be the interpreter of the environment where dexjoco_env "
                            "is installed with its sim extra.")
     worker = CheckoutState.from_json(reported.stdout)
     if worker != client:
-        raise RuntimeError(f"this process runs dexjoco_bench {asdict(client)} but the workers run {asdict(worker)}. "
+        raise RuntimeError(f"this process runs dexjoco_env {asdict(client)} but the workers run {asdict(worker)}. "
                            "Use one checkout for both environments.")
     return {**_jsonable(client), "problems": client.problems()}
 
@@ -93,7 +93,7 @@ class DexJocoTrainEnv:
     """Training env over a ``DexJocoVecEnv``."""
 
     def __init__(self, cfg, pool, checkout: dict):
-        """``pool``: a ``DexJocoVecEnv`` (tests pass one over the fake simulation); ``checkout``: the dexjoco_bench
+        """``pool``: a ``DexJocoVecEnv`` (tests pass one over the fake simulation); ``checkout``: the dexjoco_env
         state recorded in the provenance."""
         check_task(pool.spec, cfg.ppo.bootstrap_truncation)
         self.pool = pool
@@ -114,7 +114,7 @@ class DexJocoTrainEnv:
         obs, rew, terminated, truncated, pool_info = self.pool.step(actions)  # workers clip actions to [-1, 1]
         final_obs, ended = pool_info["final_obs"], pool_info["_final_obs"]
         if not torch.isfinite(torch.stack((obs, final_obs))).all():
-            raise ValueError("the pool returned a non-finite observation; dexjoco_bench turns a diverged simulation "
+            raise ValueError("the pool returned a non-finite observation; dexjoco_env turns a diverged simulation "
                              "into a finite terminal row, so this is a bug there. A NaN row would corrupt the "
                              "observation normaliser for every env.")
         episode = self.tracker.step(rew, ended)
@@ -143,10 +143,10 @@ class DexJocoTrainEnv:
         self.pool.close()
 
     def describe(self) -> dict:
-        from dexjoco_bench.pool import DEFAULT_REWARD
+        from dexjoco_env.pool import DEFAULT_REWARD
 
         # build_pool passes no reward, so the pool trains on its default
-        return {"kind": "dexjoco", "spec": _jsonable(self.spec), "dexjoco_bench": self.checkout,
+        return {"kind": "dexjoco", "spec": _jsonable(self.spec), "dexjoco_env": self.checkout,
                 "reward": repr(DEFAULT_REWARD), "obs_dim": self.obs_dim,
                 "action_dim": self.action_dim}
 
@@ -165,7 +165,7 @@ class DexJocoEvaluator:
         self.results_dir = results_dir
 
     def evaluate(self, policy, global_step: int) -> dict:
-        from dexjoco_bench.evaluation import evaluate
+        from dexjoco_env.evaluation import evaluate
 
         pool = self.make_pool()
         try:
@@ -198,7 +198,7 @@ def evaluation_metrics(result) -> dict:
 
 
 def make_dexjoco_envs(cfg):
-    from dexjoco_bench.eval_protocol import validation_scenes
+    from dexjoco_env.eval_protocol import validation_scenes
 
     d = cfg.env.dexjoco
     device = torch.device(cfg.device)

@@ -1,4 +1,4 @@
-"""Env adapters. Imported lazily by ``make_envs`` so the core never needs genesis/dexmachina, dexjoco_bench or
+"""Env adapters. Imported lazily by ``make_envs`` so the core never needs genesis/dexmachina, dexjoco_env or
 gymnasium."""
 
 

@@ -149,10 +149,10 @@ Every implementation detail that could matter for a report, especially where we 
   evaluation's.
 
 ## DexJoCo adapter (`envs/dexjoco.py`)
-- Env: dexjoco_bench's `DexJocoVecEnv`: one simulator per env in worker processes that run in the simulator's own
+- Env: dexjoco_env's `DexJocoVecEnv`: one simulator per env in worker processes that run in the simulator's own
   Python environment (`env.dexjoco.worker_python`); on this side torch tensors on the run's device, same-step
   autoreset and the ended episode's last obs in `final_obs`. The run chooses task and hand; the task spec fixes
-  horizon, γ, layouts and the end rule. This process and the workers must run the same dexjoco_bench checkout
+  horizon, γ, layouts and the end rule. This process and the workers must run the same dexjoco_env checkout
   (checked at start-up; the state is in the provenance's env description).
 - Episode ends: success is terminated (reward 1); the horizon is truncated and bootstrapped with γ·V(final_obs), since
   the observation has no time (start-up error if `bootstrap_truncation` is off); a diverged simulation (NaN) is
@@ -180,7 +180,7 @@ Every implementation detail that could matter for a report, especially where we 
   per batch, 2.0e-3 updates per env transition (DexMachina: 6.1e-4); every transition is used `num_epochs` (5) times.
 
 ## DexJoCo evaluation (`DexJocoEvaluator`)
-- Upstream's protocol (`dexjoco_bench.evaluation.evaluate`): each scene once, deterministic policy (mean action,
+- Upstream's protocol (`dexjoco_env.evaluation.evaluate`): each scene once, deterministic policy (mean action,
   frozen normaliser), each episode to its first success or the horizon. During training the first `num_eval_scenes`
   (50) validation scenes, never the test scenes, on a fresh pool of `num_eval_envs` (5) workers that is closed after
   the evaluation (each worker holds a simulator of about 1.45 GB). Selection metric `eval/success`; also its Wilson
@@ -194,9 +194,9 @@ Every implementation detail that could matter for a report, especially where we 
   normaliser. Training never plays a test scene; the script refuses to run if a test scene lies in the run's
   training seed range (recorded spec) or if the task's interface (layouts, horizon, control step, end rule) differs
   from the one trained on.
-- Reportable only for `final.pt` holding the run's whole budget, evaluated at the dexjoco_bench commit and simulator
+- Reportable only for `final.pt` holding the run's whole budget, evaluated at the dexjoco_env commit and simulator
   commit it was trained on, with neither checkout showing problems, on `num_eval_envs` workers and the training
-  device. Why so strict: the success rule lives in dexjoco_bench's code and the simulator, not in the task spec; the
+  device. Why so strict: the success rule lives in dexjoco_env's code and the simulator, not in the task spec; the
   policy is called with as many rows as episodes are running, so the pool size can change results at the bit level;
   and scoring other checkpoints on the test scenes would select on them. Checked on CPU with the real simulator
   (2026-12-02, 3 test scenes, a briefly trained checkpoint): bit-identical when repeated with the same pool size, but
@@ -209,7 +209,7 @@ Every implementation detail that could matter for a report, especially where we 
   progress) for paired and cross-seed statistics; provenance (seed, preset, both checkouts, both specs, worker
   interpreter and its mujoco version) and what the evaluation ran on (device, threads, matmul precision, commits,
   packages, hardware). With `--wandb` the metrics go into the run's W&B run and its summary.
-- Floors (constant home posture, uniform random) are not computed per run: dexjoco_bench's `scripts/floor_check.py`
+- Floors (constant home posture, uniform random) are not computed per run: dexjoco_env's `scripts/floor_check.py`
   per task.
 - FlashSAC scores its final agent at the end of training instead (same scenes, keys, protocol).
 

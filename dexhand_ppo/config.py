@@ -66,10 +66,10 @@ class DexMachinaEnvConfig:
 
 @dataclass
 class DexJocoEnvConfig:
-    # A DexJoCo-X task of dexjoco_bench; its spec fixes horizon, discount, layouts and end rule.
+    # A DexJoCo-X task of dexjoco_env; its spec fixes horizon, discount, layouts and end rule.
     task: str = "pick_bucket"
     hand: str = "inspire"
-    worker_python: str = MISSING        # interpreter of the simulator's environment (dexjoco_bench[sim]); per machine
+    worker_python: str = MISSING        # interpreter of the simulator's environment (dexjoco_env[sim]); per machine
     # Evaluation pool: each worker holds a simulator of about 1.45 GB. The count changes results at the bit level (the
     # policy sees as many rows as episodes run), so a reported score uses this value. 5 divides the 50 validation and
     # the 150 test scenes.

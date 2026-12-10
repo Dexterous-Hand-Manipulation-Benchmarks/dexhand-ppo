@@ -6,8 +6,8 @@ Training evaluates on validation scenes only; this script, in a fresh process af
 plays the test scenes (``eval_scenes(task)``): every scene once, deterministic policy with the checkpoint's frozen
 observation normaliser, each episode to its first success or the horizon, on a pool of its own.
 
-A score is reportable only for ``final.pt`` evaluated at the dexjoco_bench commit and simulator it was trained on,
-with neither checkout showing problems: the success rule lives in dexjoco_bench's code and the simulator, not in the
+A score is reportable only for ``final.pt`` evaluated at the dexjoco_env commit and simulator it was trained on,
+with neither checkout showing problems: the success rule lives in dexjoco_env's code and the simulator, not in the
 task spec. Anything else is refused, or with ``--diagnostic`` scored into a ``diagnostic_*.json`` that says why it is
 not reportable. The result (metrics under FlashSAC's final DexJoCo keys, every episode, provenance) is written next
 to the checkpoint, and with ``--wandb`` also into the run's W&B run.
@@ -98,9 +98,9 @@ def not_reportable_because(checkpoint: Path, env_step: int, planned_env_steps: i
                        "sees another number of rows per call, which can change results at the bit level")
     if _same_device(device) != _same_device(torch.device(trained_device)):
         reasons.append(f"evaluated on {device}, trained on {trained_device}: the policy's arithmetic differs")
-    reasons += [f"the trained dexjoco_bench checkout had a problem: {p}" for p in trained["problems"]]
-    reasons += [f"the evaluated dexjoco_bench checkout has a problem: {p}" for p in evaluated["problems"]]
-    reasons += [f"dexjoco_bench {field} is {evaluated[field][:12]} here but the run trained at {trained[field][:12]}: "
+    reasons += [f"the trained dexjoco_env checkout had a problem: {p}" for p in trained["problems"]]
+    reasons += [f"the evaluated dexjoco_env checkout has a problem: {p}" for p in evaluated["problems"]]
+    reasons += [f"dexjoco_env {field} is {evaluated[field][:12]} here but the run trained at {trained[field][:12]}: "
                 "the success rule may differ" for field in CODE_FIELDS if evaluated[field] != trained[field]]
     return reasons
 
@@ -113,7 +113,7 @@ def check_test_scenes_unseen(scenes, trained_spec: dict) -> None:
         raise ValueError(
             f"test scene {seen[0]} lies in the training seed range of the run ([{start}, {start + width}); "
             f"{len(seen)} test scenes do): the run may have trained on it, so its test score would be biased. The "
-            "protocol or the seed ranges changed since training; evaluate at the run's dexjoco_bench commit.")
+            "protocol or the seed ranges changed since training; evaluate at the run's dexjoco_env commit.")
 
 
 def check_task_interface(trained_spec: dict, evaluated_spec: dict) -> None:
@@ -121,7 +121,7 @@ def check_task_interface(trained_spec: dict, evaluated_spec: dict) -> None:
     if differing:
         raise ValueError(
             f"the task's {', '.join(differing)} differ from the ones the checkpoint was trained on: it would be "
-            "scored on a different task. Evaluate at the run's dexjoco_bench commit.")
+            "scored on a different task. Evaluate at the run's dexjoco_env commit.")
 
 
 def final_metrics(result, checkpoint: dict) -> dict:
@@ -149,7 +149,7 @@ def evaluate(checkpoint: Path, device: torch.device, *, num_envs: int, worker_py
 
     ``wandb_run``: the run's recorded W&B run (``read_wandb_run``) to log into, or None.
     """
-    from dexjoco_bench import eval_protocol
+    from dexjoco_env import eval_protocol
 
     run_dir = checkpoint.parent.parent
     saved = load_checkpoint(checkpoint, device)
@@ -160,7 +160,7 @@ def evaluate(checkpoint: Path, device: torch.device, *, num_envs: int, worker_py
     run_cfg = json.loads((run_dir / "config.json").read_text())
     check_checkpoint_belongs_to_run(saved["config"], run_cfg)
     trained = json.loads((run_dir / "provenance.json").read_text())
-    trained_spec, trained_checkout = trained["env"]["spec"], trained["env"]["dexjoco_bench"]
+    trained_spec, trained_checkout = trained["env"]["spec"], trained["env"]["dexjoco_env"]
     planned_env_steps = trained["derived"]["env_steps"]
 
     evaluated_checkout = dexjoco.dexjoco_checkout(worker_python)
@@ -173,7 +173,7 @@ def evaluate(checkpoint: Path, device: torch.device, *, num_envs: int, worker_py
     result_file = output_path(checkpoint, DIAGNOSTIC_FILENAME if reasons else RESULT_FILENAME,
                               evaluated_checkout["head"])
     if result_file.exists():
-        raise FileExistsError(f"{result_file} exists already: this checkpoint was evaluated at this dexjoco_bench "
+        raise FileExistsError(f"{result_file} exists already: this checkpoint was evaluated at this dexjoco_env "
                               "commit. Delete the file to evaluate it again.")
     scenes = eval_protocol.eval_scenes(cfg.env.dexjoco.task)
     check_test_scenes_unseen(scenes, trained_spec)
@@ -204,7 +204,7 @@ def _play_and_record(checkpoint: Path, device: torch.device, saved: dict, cfg, s
                      worker_python: str, worker_mujoco, reasons: list[str], trained: dict,
                      evaluated_checkout: dict) -> dict:
     """Plays the scenes on a pool of its own and returns the result record."""
-    from dexjoco_bench.evaluation import evaluate as play_scenes
+    from dexjoco_env.evaluation import evaluate as play_scenes
 
     trained_spec = trained["env"]["spec"]
     dexjoco_cfg = OmegaConf.merge(cfg.env.dexjoco, {"worker_python": worker_python})
@@ -237,7 +237,7 @@ def _play_and_record(checkpoint: Path, device: torch.device, saved: dict, cfg, s
             "env_steps": trained["derived"]["env_steps"],
             "train_num_envs": cfg.env.num_envs, "num_scenes": len(scenes), "num_envs": num_envs,
             "worker_python": worker_python, "worker_mujoco": worker_mujoco,
-            "trained_dexjoco_bench": trained["env"]["dexjoco_bench"], "evaluated_dexjoco_bench": evaluated_checkout,
+            "trained_dexjoco_env": trained["env"]["dexjoco_env"], "evaluated_dexjoco_env": evaluated_checkout,
             "trained_spec": trained_spec, "evaluated_spec": evaluated_spec},
         "evaluation": {"device": str(device), "torch_threads": torch.get_num_threads(),
                        "float32_matmul_precision": torch.get_float32_matmul_precision(),
@@ -254,7 +254,7 @@ def main(argv=None) -> None:
     parser.add_argument("--worker-python", default=None, help="the simulator environment's interpreter on this "
                         "machine; default: the run's env.dexjoco.worker_python")
     parser.add_argument("--diagnostic", action="store_true", help="score a checkpoint that would not be reportable "
-                        "(not final.pt, another or a dirty dexjoco_bench checkout) into a diagnostic_*.json")
+                        "(not final.pt, another or a dirty dexjoco_env checkout) into a diagnostic_*.json")
     parser.add_argument("--wandb", action="store_true", help="also log into the run's W&B run (reportable only)")
     args = parser.parse_args(argv)
     if args.wandb and args.diagnostic:
