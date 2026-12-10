@@ -4,7 +4,7 @@ Every key a run can set is declared here. Hydra validates the YAML files and com
 these dataclasses, so a misspelled or unknown key is an error instead of being silently ignored.
 """
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Any, Optional
 
 from hydra.core.config_store import ConfigStore
 from omegaconf import MISSING
@@ -62,6 +62,9 @@ class DexMachinaEnvConfig:
     # (dexmachina.envs.benchmark_task). benchmark_spec refuses a clip that is not one of its benchmark clips.
     hand: str = "allegro_hand"
     clip: str = "box-30-230"
+    # EnvSpec fields replaced on top of the benchmark task, for experiments outside the benchmark (e.g. the lab
+    # report's settings, configs/env/dexmachina_lab.yaml). Empty for benchmark runs.
+    spec_overrides: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass

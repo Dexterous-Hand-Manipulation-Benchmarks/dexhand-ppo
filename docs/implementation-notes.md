@@ -106,6 +106,12 @@ Every implementation detail that could matter for a report, especially where we 
   them), `curriculum/hard_stop_applied` (gains zeroed by the hard stop after zero_epoch), `env/kp|kv|fr` (upper bounds).
 - Resume restores the counters and gains (and re-applies them to the object); the curriculum's reward and length
   deques start empty again.
+- Task variants: `env.dexmachina.spec_overrides` replaces EnvSpec fields on top of the benchmark task (empty for
+  benchmark runs); a key that is not an EnvSpec field, or a run choice (hand, clip, seed, num_envs), is refused.
+  `env=dexmachina_lab` sets the lab report's PPO env settings (rl_games PPO, Table I): the gated `uniform` schedule
+  on the normalised counter above, and no random initial states (`rand_init_ratio` 0.0). Its eval task (and
+  `task_hash`) is the benchmark's, because curriculum fields and `rand_init_ratio` are training-only; such runs
+  must therefore be told apart by their config, W&B project and group, never by the hash.
 
 ## DexMachina evaluation (`DexMachinaEvaluator`)
 - The team's shared evaluation (dexmachina `envs/evaluation.py`): one env from `make_eval_env(spec)` (`is_eval`, no

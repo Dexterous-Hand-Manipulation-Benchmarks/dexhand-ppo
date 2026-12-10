@@ -12,7 +12,7 @@ DexMachina specifics this module handles (see docs/implementation-notes.md):
 - The curriculum only advances if the learner calls ``set_curriculum(epoch)``.
 """
 import json
-from dataclasses import fields
+from dataclasses import fields, replace
 from pathlib import Path
 from types import MappingProxyType
 
@@ -50,11 +50,23 @@ def dexmachina_device(device: torch.device) -> str:
 
 
 def run_spec(cfg):
-    """The benchmark task's EnvSpec for this run."""
+    """The benchmark task's EnvSpec for this run, with the run's ``env.dexmachina.spec_overrides`` applied."""
     from dexmachina.envs.benchmark_task import RunChoices, benchmark_spec
+    from dexmachina.envs.spec import EnvSpec
 
     d = cfg.env.dexmachina
-    return benchmark_spec(RunChoices(hand=d.hand, clip=d.clip, seed=cfg.seed, num_envs=cfg.env.num_envs))
+    spec = benchmark_spec(RunChoices(hand=d.hand, clip=d.clip, seed=cfg.seed, num_envs=cfg.env.num_envs))
+    overrides = dict(d.spec_overrides)
+    unknown = sorted(set(overrides) - {f.name for f in fields(EnvSpec)})
+    if unknown:
+        raise ValueError(f"env.dexmachina.spec_overrides has keys that are not EnvSpec fields: {unknown}. Check the "
+                         "spelling against dexmachina.envs.spec.EnvSpec.")
+    run_choices = sorted(set(overrides) & {f.name for f in fields(RunChoices)})
+    if run_choices:
+        raise ValueError(f"env.dexmachina.spec_overrides sets {run_choices}, which the run chooses itself: set them "
+                         "through env.dexmachina.hand/clip, seed and env.num_envs, so that the checkpoint and run "
+                         "spec checks compare against the values the run trained with.")
+    return replace(spec, **overrides)
 
 
 class DexMachinaTrainEnv:

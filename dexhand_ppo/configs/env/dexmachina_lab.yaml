@@ -1,0 +1,13 @@
+# @package _global_
+# The benchmark task with the env settings of the lab report's PPO runs (rl_games PPO, Table I; flags of the lab's
+# submit_ppo.sh): the gated "uniform" curriculum driven by the normalised progress counter (Emax = the task's
+# max_epochs, hard stop at its zero_epoch) instead of the fixed schedule, and no randomised initial states (the
+# benchmark task's 0.02 came after the lab runs). For reproducing the lab result, not for benchmark runs.
+defaults:
+  - dexmachina
+
+env:
+  dexmachina:
+    spec_overrides:
+      curr_schedule: uniform
+      rand_init_ratio: 0.0
