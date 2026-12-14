@@ -9,6 +9,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+import torch
+
 PACKAGES = ("torch", "numpy", "hydra", "omegaconf", "gymnasium", "genesis", "dexmachina", "taichi", "wandb",
             "dexhand_bench", "dexjoco_env")
 REPOS = {"dexhand_ppo": "dexhand_ppo", "dexmachina": "dexmachina", "genesis": "genesis",
@@ -63,14 +65,10 @@ def package_versions() -> dict:
 def hardware() -> dict:
     info = {"hostname": socket.gethostname(), "platform": platform.platform(), "python": sys.version.split()[0],
             "cpu_count": os.cpu_count()}
-    try:
-        import torch
-        info["cuda_available"] = torch.cuda.is_available()
-        if torch.cuda.is_available():
-            info["gpu"] = torch.cuda.get_device_name(0)
-            info["cuda"] = torch.version.cuda
-    except ImportError:
-        pass
+    info["cuda_available"] = torch.cuda.is_available()
+    if torch.cuda.is_available():
+        info["gpu"] = torch.cuda.get_device_name(0)
+        info["cuda"] = torch.version.cuda
     return info
 
 
@@ -83,6 +81,10 @@ def process_record(directory: Path) -> dict:
         "repos": {name: git_state(module, directory) for name, module in REPOS.items()},
         "packages": package_versions(),
         "hardware": hardware(),
+        # A score depends on it: TF32 matmuls move a trained policy's evaluation on a GPU.
+        "torch_precision": {"float32_matmul_precision": torch.get_float32_matmul_precision(),
+                            "cuda_matmul_allow_tf32": torch.backends.cuda.matmul.allow_tf32,
+                            "cudnn_allow_tf32": torch.backends.cudnn.allow_tf32},
         "env_vars": {k: os.environ.get(k) for k in ("WANDB_MODE", "CUDA_VISIBLE_DEVICES", "SLURM_JOB_ID",
                                                      "UV_PROJECT_ENVIRONMENT")},
     }

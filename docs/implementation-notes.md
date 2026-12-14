@@ -137,7 +137,8 @@ Every implementation detail that could matter for a report, especially where we 
   checkpoint is refused). After the env build, `EVAL_SEED` seeds the global generators; then `zero_action_floor` and
   one episode with the mean action on the same env.
 - Writes `benchmark_trajectory_<checkpoint>_<sha>.npz` and `benchmark_<checkpoint>_<sha>.json` (dexmachina's
-  `BenchmarkEvaluation`: the shared `benchmark/*` metrics and provenance) next to the checkpoint; an existing
+  `BenchmarkEvaluation`: the shared `benchmark/*` metrics and provenance; under `evaluation` the device and this
+  process's record, including `torch_precision`) next to the checkpoint; an existing
   trajectory for the same checkpoint and commit is refused. `--wandb` logs into the training run (recorded at
   training start in `wandb_run.json`, not for offline or disabled W&B runs) and resumed before the evaluation, plotted
   against `benchmark/env_step`. `env_step` is the env steps the checkpoint trained on, the axis to compare methods on;
@@ -230,8 +231,9 @@ Every implementation detail that could matter for a report, especially where we 
 ## Provenance (every run)
 - `config.json`: fully resolved config. `provenance.json`: command, git commit/branch/dirty flag of dexhand-ppo,
   dexmachina, Genesis and dexhand-bench (diffs of dirty repos saved as `git_diff_<repo>.patch`), package versions,
-  hardware, relevant env vars, derived quantities (iterations, batch size, minibatch size, max updates), env
-  description. Also attached to the W&B run config.
+  hardware, torch's float32 matmul precision and TF32 flags (`torch_precision`; TF32 moved a trained policy's GPU
+  evaluation by 0.03 auc_add), relevant env vars, derived quantities (iterations, batch size, minibatch size, max
+  updates), env description. Also attached to the W&B run config.
 - `metrics.jsonl`: every logged metric of every iteration, independent of W&B.
 
 ## Validation log
