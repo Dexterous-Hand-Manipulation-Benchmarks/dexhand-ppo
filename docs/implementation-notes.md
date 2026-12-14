@@ -42,7 +42,7 @@ Every implementation detail that could matter for a report, especially where we 
 - Value normalisation (`normalize_value`): the critic predicts normalised values; GAE uses denormalised values. In
   the update, the return normaliser is first updated with the batch's returns, then targets and old values are
   normalised with the new statistics (as rl_games' `value_mean_std`).
-- Advantages are normalised per minibatch (as rl_games).
+- Advantages are normalised per minibatch (rl_games normalises the whole batch once, before minibatching).
 
 ## Update
 - `num_epochs` passes; each pass is a fresh random partition into `num_minibatches` equal minibatches (batch size
