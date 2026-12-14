@@ -240,7 +240,6 @@ def _play_and_record(checkpoint: Path, device: torch.device, saved: dict, cfg, s
             "trained_dexjoco_env": trained["env"]["dexjoco_env"], "evaluated_dexjoco_env": evaluated_checkout,
             "trained_spec": trained_spec, "evaluated_spec": evaluated_spec},
         "evaluation": {"device": str(device), "torch_threads": torch.get_num_threads(),
-                       "float32_matmul_precision": torch.get_float32_matmul_precision(),
                        **process_record(checkpoint.parent)},
     })
 
