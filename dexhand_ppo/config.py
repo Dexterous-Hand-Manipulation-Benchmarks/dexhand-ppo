@@ -125,3 +125,11 @@ class Config:
 
 def register_configs() -> None:
     ConfigStore.instance().store(name="schema", node=Config)
+
+
+def num_iterations(cfg) -> int:
+    """The smallest number of iterations whose env steps reach ``total_steps``: a run must not stop short of its
+    budget (dexmachina's ``interaction_steps`` rounds up the same way)."""
+    if cfg.total_steps <= 0:
+        raise ValueError(f"total_steps is {cfg.total_steps}; a run needs a positive env step budget")
+    return -(-cfg.total_steps // (cfg.env.num_envs * cfg.ppo.num_steps))

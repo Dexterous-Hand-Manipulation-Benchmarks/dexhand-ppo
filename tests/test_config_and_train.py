@@ -1,6 +1,7 @@
 """Hydra configs (presets, schema validation) and a short end-to-end training run on Pendulum."""
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from hydra import compose, initialize_config_module
@@ -8,7 +9,7 @@ from hydra.core.global_hydra import GlobalHydra
 from hydra.errors import ConfigCompositionException
 from omegaconf import open_dict
 
-from dexhand_ppo.config import register_configs
+from dexhand_ppo.config import num_iterations, register_configs
 
 register_configs()
 
@@ -31,7 +32,9 @@ def test_presets_compose_with_dexmachina(preset):
     assert cfg.ppo.num_minibatches * cfg.ppo.num_epochs == PRESET_UPDATES_PER_ITERATION[preset]
     batch = cfg.env.num_envs * cfg.ppo.num_steps
     assert batch % cfg.ppo.num_minibatches == 0
-    assert cfg.total_steps // batch == 381  # lab report Table I: 50M steps = 381 iterations of 4096 x 32
+    assert batch == 4096 * 32
+    # rounded up: 382 x 131072 = 50,069,504 >= 50M (the lab's 381 iterations were the round-down)
+    assert num_iterations(cfg) == 382, "a run trains the smallest iteration count whose env steps reach total_steps"
 
 
 @pytest.mark.parametrize("override", ["env.dexmachina.rand_init_ratio=0.02", "env.dexmachina.args=[-act]",
@@ -45,7 +48,32 @@ def test_task_settings_cannot_be_chosen_per_run(override):
 def test_env_and_preset_files_override_base_values():
     cfg = _compose(["env=pendulum"])
     assert cfg.device == "cpu" and cfg.total_steps == 400_000 and cfg.ppo.num_steps == 256
+    assert num_iterations(cfg) == 98, "400,000 / 4,096 = 97.66 rounds up to 98"
     assert _compose(["preset=baseline"]).net.shared is True
+
+
+def _steps_cfg(total_steps, num_envs=4, num_steps=8):
+    return SimpleNamespace(total_steps=total_steps, env=SimpleNamespace(num_envs=num_envs),
+                           ppo=SimpleNamespace(num_steps=num_steps))
+
+
+@pytest.mark.parametrize("total_steps, expected", [(32, 1), (64, 2), (96, 3), (33, 2), (65, 3), (1, 1), (31, 1)])
+def test_num_iterations_rounds_up_to_reach_total_steps(total_steps, expected):
+    # batch = 32; floor division would give 1 for 33 and 65 -> 2, and raise for 1 and 31
+    assert num_iterations(_steps_cfg(total_steps)) == expected
+
+
+def test_num_iterations_is_exact_for_totals_beyond_float_precision():
+    batch = 4 * 8
+    k = 2**60
+    assert num_iterations(_steps_cfg(k * batch)) == k
+    assert num_iterations(_steps_cfg(k * batch + 1)) == k + 1  # float ceil would lose the +1
+
+
+@pytest.mark.parametrize("total_steps", [0, -32])
+def test_num_iterations_rejects_a_non_positive_total_steps_naming_it(total_steps):
+    with pytest.raises(ValueError, match="total_steps"):
+        num_iterations(_steps_cfg(total_steps))
 
 
 def test_unknown_key_is_an_error():
@@ -165,8 +193,6 @@ def test_dexjoco_lambda_and_initial_std_hold_under_every_preset(preset):
 
 
 def test_dexjoco_rollouts_hold_an_episode_end_and_meet_the_budget_exactly():
-    from dexhand_ppo.train import num_iterations
-
     cfg = _compose(["env=dexjoco"])
     assert cfg.ppo.gamma is None                      # the task's discount
     assert cfg.ppo.num_steps > 1200                   # DexJoCo episodes run 1100-1200 steps

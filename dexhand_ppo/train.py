@@ -11,7 +11,7 @@ import torch
 from omegaconf import OmegaConf
 
 from dexhand_ppo.checkpoint import CHECKPOINT_DIRNAME, FINAL_CHECKPOINT, load_checkpoint, save_checkpoint
-from dexhand_ppo.config import register_configs
+from dexhand_ppo.config import num_iterations, register_configs
 from dexhand_ppo.envs import make_envs
 from dexhand_ppo.metrics import MetricLogger
 from dexhand_ppo.networks import ActorCritic, deterministic_policy
@@ -27,14 +27,6 @@ def seed_everything(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
-
-
-def num_iterations(cfg) -> int:
-    per_iteration = cfg.env.num_envs * cfg.ppo.num_steps
-    iterations = cfg.total_steps // per_iteration
-    if iterations < 1:
-        raise ValueError(f"total_steps {cfg.total_steps} < one iteration ({per_iteration} steps)")
-    return iterations
 
 
 def resolve_gamma(config_gamma: Optional[float], task_gamma: Optional[float]) -> float:

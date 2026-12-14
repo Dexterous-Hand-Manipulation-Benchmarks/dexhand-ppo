@@ -18,6 +18,7 @@ from types import MappingProxyType
 
 import torch
 
+from dexhand_ppo.config import num_iterations
 from dexhand_ppo.vec_env import EpisodeTracker
 
 EPISODE_TERMS = ("task_rew", "imi_rew", "bc_rew", "con_rew")   # per-episode means of these rew_dict entries
@@ -80,8 +81,7 @@ class DexMachinaTrainEnv:
         self.max_episode_length = int(self.env.max_episode_length)
         self.tracker = EpisodeTracker(self.num_envs, self.device, extra_keys=EPISODE_TERMS)
 
-        steps_per_iteration = cfg.env.num_envs * cfg.ppo.num_steps
-        self.total_env_steps = (cfg.total_steps // steps_per_iteration) * steps_per_iteration
+        self.total_env_steps = num_iterations(cfg) * cfg.env.num_envs * cfg.ppo.num_steps
         # Emax of the normalised progress counter; the env derives its zero_epoch from the same spec value.
         self.max_epochs = int(self.spec.max_epochs)
         self.current_epoch = -1

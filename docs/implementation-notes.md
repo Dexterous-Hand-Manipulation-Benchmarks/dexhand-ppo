@@ -100,7 +100,7 @@ Every implementation detail that could matter for a report, especially where we 
   `success_2cm/5cm` over each rollout (`env/*`, **assisted** physics).
 - Curriculum: before each rollout, `epoch = min(global_step · Emax // total_env_steps, Emax)` (Emax = the task's
   `max_epochs`, 10,000) with
-  `total_env_steps = iterations · num_envs · num_steps`; `set_curriculum(epoch)` only when the epoch increases (381
+  `total_env_steps = iterations · num_envs · num_steps`; `set_curriculum(epoch)` only when the epoch increases (382
   calls over a 50M run; the spacing between reductions is counted in epochs since dexmachina `38ff004`). Logged:
   `curriculum/epoch`, `curriculum/num_reductions` (calls that lowered the gains), `curriculum/num_dialbacks` (raised
   them), `curriculum/hard_stop_applied` (gains zeroed by the hard stop after zero_epoch), `env/kp|kv|fr` (upper bounds).
@@ -215,7 +215,10 @@ Every implementation detail that could matter for a report, especially where we 
 - FlashSAC scores its final agent at the end of training instead (same scenes, keys, protocol).
 
 ## Training loop and budget
-- Iterations = `total_steps // (num_envs · num_steps)` (integer; 50M → 381 iterations of 4096 × 32 = 49.9M steps).
+- Iterations = the smallest count whose env steps reach `total_steps`, `ceil(total_steps / (num_envs · num_steps))`
+  (a run must not stop short of the task budget; dexmachina's `interaction_steps` rounds up the same way): 50M →
+  382 iterations of 4096 × 32 = 50,069,504 steps (until 2026-12: rounded down, 381 = 49.9M, the lab's count).
+  Resuming a run started under the round-down changes its length and curriculum epochs.
 - Evaluation and periodic checkpoints whenever the env-step counter crosses a multiple of their interval, plus at
   the end. `best.pt` by the evaluator's selection metric (for inspection); `final.pt` is the one to report.
 - Update budget: `ppo/updates_per_env_step` logs the gradient steps per env transition so far (fewer than
