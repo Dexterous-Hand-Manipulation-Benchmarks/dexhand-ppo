@@ -32,3 +32,14 @@ uv run pytest
 ```
 Every run writes `config.json`, `provenance.json` (git commits and diffs of all involved repos, package versions,
 hardware), `metrics.jsonl` and checkpoints to its run dir (`runs/<exp_name>/<timestamp>` unless `run_dir` is set).
+
+## Videos
+Both evaluations save the scored episode in the run dir: `eval_dexmachina` as
+`checkpoints/benchmark_trajectory_<checkpoint stem>_<sha>.npz`, the evaluations during training as
+`eval_trajectories/trajectory_step_<env steps>.npz`. dexmachina's renderer replays one into an mp4 next to it, the
+policy beside the demo (needs an offscreen EGL context; a CPU is enough). For either file, `--run-dir` is the run's
+`checkpoints` dir, which holds its `env_spec.json`:
+```bash
+uv run --exact --extra dexhand-ppo python -m dexmachina.eval.render_trajectory \
+    --trajectory <run dir>/eval_trajectories/trajectory_step_<env steps>.npz --run-dir <run dir>/checkpoints
+```
