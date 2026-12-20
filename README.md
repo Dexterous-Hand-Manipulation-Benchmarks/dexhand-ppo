@@ -35,7 +35,8 @@ hardware), `metrics.jsonl` and checkpoints to its run dir (`runs/<exp_name>/<tim
 
 ## Videos
 Both evaluations save the scored episode in the run dir: `eval_dexmachina` as
-`checkpoints/benchmark_trajectory_<checkpoint stem>_<sha>.npz`, the evaluations during training as
+`checkpoints/benchmark_trajectory_<checkpoint stem>_<sha>.npz` (`diagnostic_trajectory_...` for a score that is not
+reportable, see `docs/implementation-notes.md`), the evaluations during training as
 `eval_trajectories/trajectory_step_<env steps>.npz`. dexmachina's renderer replays one into an mp4 next to it, the
 policy beside the demo (needs an offscreen EGL context; a CPU is enough). For either file, `--run-dir` is the run's
 `checkpoints` dir, which holds its `env_spec.json`:

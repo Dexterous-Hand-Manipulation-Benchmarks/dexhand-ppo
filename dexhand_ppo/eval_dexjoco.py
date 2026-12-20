@@ -23,14 +23,20 @@ from omegaconf import OmegaConf
 
 from dexhand_ppo.checkpoint import FINAL_CHECKPOINT, load_checkpoint
 from dexhand_ppo.envs import dexjoco
-from dexhand_ppo.eval_dexmachina import RESULT_FILENAME, output_path
+from dexhand_ppo.eval_dexmachina import (
+    DIAGNOSTIC_FILENAME,
+    RESULT_FILENAME,
+    check_checkpoint_belongs_to_run,
+    json_roundtrip,
+    output_path,
+    same_device,
+)
 from dexhand_ppo.metrics import read_wandb_run
 from dexhand_ppo.networks import ActorCritic, deterministic_policy
 from dexhand_ppo.normalizers import observation_normalizer
 from dexhand_ppo.provenance import process_record
 
 METHOD = "dexhand-ppo"
-DIAGNOSTIC_FILENAME = "diagnostic_{checkpoint}_{sha}.json"
 # What the policy sees and does and how an episode ends: must be the trained task's. gamma, seeds and progress may
 # differ (training-only, or diagnostics).
 TASK_INTERFACE = ("task", "hand", "horizon", "control_dt", "end_semantics", "action", "observation")
@@ -43,18 +49,6 @@ FINAL_SUFFIX = "_final"
 CODE_FIELDS = ("head", "simulator_head")
 
 
-def _differing_keys(a, b, prefix: str = "") -> list[str]:
-    """Dotted paths at which two JSON-like values differ."""
-    if isinstance(a, dict) and isinstance(b, dict):
-        return [path for key in sorted(a.keys() | b.keys())
-                for path in _differing_keys(a.get(key), b.get(key), f"{prefix}{key}.")]
-    return [] if a == b else [prefix.rstrip(".") or "<root>"]
-
-
-def _json_roundtrip(value):
-    return json.loads(json.dumps(value, default=str))
-
-
 def _nan_to_none(value):
     """NaN as null, so the result is strict JSON (a progress measure is NaN when no episode has a value)."""
     if isinstance(value, float) and math.isnan(value):
@@ -64,22 +58,6 @@ def _nan_to_none(value):
     if isinstance(value, list):
         return [_nan_to_none(item) for item in value]
     return value
-
-
-def check_checkpoint_belongs_to_run(checkpoint_cfg: dict, run_cfg: dict) -> None:
-    """The checkpoint was saved by the run whose directory it is in (a DexJoCo run cannot resume, so its config never
-    changes), so its score is this run's."""
-    differing = _differing_keys(_json_roundtrip(checkpoint_cfg), run_cfg)
-    if differing:
-        raise ValueError(
-            f"the checkpoint's config differs from the run's config.json in {', '.join(differing)}: it was copied "
-            "from another run, so its score would be reported for the wrong run. Evaluate it in its own run's "
-            "checkpoints directory.")
-
-
-def _same_device(device: torch.device) -> torch.device:
-    """``cuda`` names the first GPU, like ``cuda:0``."""
-    return torch.device(device.type, 0) if device.type == "cuda" and device.index is None else device
 
 
 def not_reportable_because(checkpoint: Path, env_step: int, planned_env_steps: int, num_envs: int,
@@ -96,7 +74,7 @@ def not_reportable_because(checkpoint: Path, env_step: int, planned_env_steps: i
     if num_envs != num_eval_envs:
         reasons.append(f"{num_envs} evaluation envs instead of the run's num_eval_envs {num_eval_envs}: the policy "
                        "sees another number of rows per call, which can change results at the bit level")
-    if _same_device(device) != _same_device(torch.device(trained_device)):
+    if same_device(device) != same_device(torch.device(trained_device)):
         reasons.append(f"evaluated on {device}, trained on {trained_device}: the policy's arithmetic differs")
     reasons += [f"the trained dexjoco_env checkout had a problem: {p}" for p in trained["problems"]]
     reasons += [f"the evaluated dexjoco_env checkout has a problem: {p}" for p in evaluated["problems"]]
@@ -210,7 +188,7 @@ def _play_and_record(checkpoint: Path, device: torch.device, saved: dict, cfg, s
     dexjoco_cfg = OmegaConf.merge(cfg.env.dexjoco, {"worker_python": worker_python})
     pool = dexjoco.build_pool(dexjoco_cfg, num_envs, cfg.seed, device)
     try:
-        evaluated_spec = _json_roundtrip(dexjoco._jsonable(pool.spec))
+        evaluated_spec = json_roundtrip(dexjoco._jsonable(pool.spec))
         check_task_interface(trained_spec, evaluated_spec)
         # The initialisation draws from the global generator although the checkpoint's weights replace it; an
         # evaluation leaves the caller's random streams as they were.

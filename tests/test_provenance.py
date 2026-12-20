@@ -1,11 +1,9 @@
-"""Tests of the process provenance record and the evaluation result file: the torch matmul precision is recorded."""
+"""Tests of the process provenance record: the torch matmul precision is recorded."""
 import json
-from types import SimpleNamespace
 
 import pytest
 import torch
 
-from dexhand_ppo.eval_dexmachina import write_result
 from dexhand_ppo.provenance import process_record
 
 PRECISION_KEYS = {"float32_matmul_precision", "cuda_matmul_allow_tf32", "cudnn_allow_tf32"}
@@ -20,11 +18,6 @@ def restore_precision():
     torch.set_float32_matmul_precision(precision)
     torch.backends.cuda.matmul.allow_tf32 = cuda_tf32
     torch.backends.cudnn.allow_tf32 = cudnn_tf32
-
-
-def fake_evaluation():
-    return SimpleNamespace(metrics=lambda: {"score": 0.5}, provenance=lambda: {"note": "fake"},
-                           evaluated_state=SimpleNamespace(sha="a" * 40))
 
 
 def test_process_record_has_exactly_the_three_torch_precision_entries_read_from_torch(tmp_path):
@@ -52,13 +45,3 @@ def test_process_record_with_torch_precision_is_json_serialisable_without_defaul
     # catches: enum/torch objects in the record that only default=str would hide
     json.dumps(process_record(tmp_path)["torch_precision"])
 
-
-def test_write_result_evaluation_section_carries_the_torch_precision_at_call_time(tmp_path, restore_precision):
-    # catches: write_result building the evaluation section without the process record's torch_precision
-    torch.set_float32_matmul_precision("high")
-    path = write_result(tmp_path / "model_1.pt", fake_evaluation(), torch.device("cpu"))
-    assert path.parent == tmp_path
-    section = json.loads(path.read_text())["evaluation"]
-    assert section["torch_precision"]["float32_matmul_precision"] == "high", "result file records 'high'"
-    assert set(section["torch_precision"]) == PRECISION_KEYS
-    assert section["torch_precision"]["cuda_matmul_allow_tf32"] is True

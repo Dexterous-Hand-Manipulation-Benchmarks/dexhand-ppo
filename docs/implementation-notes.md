@@ -130,18 +130,35 @@ Every implementation detail that could matter for a report, especially where we 
   evaluation, also actuated at zero gains) are therefore not comparable with these.
 
 ## Checkpoint evaluation (`eval_dexmachina.py`): the reported score
-- `python -m dexhand_ppo.eval_dexmachina --checkpoint <run dir>/checkpoints/final.pt [--wandb]`, in a fresh process:
-  the eval env is rebuilt with `make_eval_env` from the run's `env_spec.json`; `checked_dexmachina_state` warns when
-  the dexmachina commit differs from the run's and refuses a checkout with uncommitted changes (training or now)
-  unless `--allow-dirty-dexmachina`; the checkpoint's hand, clip, seed and `num_envs` must match the run spec (a copied
-  checkpoint is refused). After the env build, `EVAL_SEED` seeds the global generators; then `zero_action_floor` and
-  one episode with the mean action on the same env.
+- `python -m dexhand_ppo.eval_dexmachina --checkpoint <run dir>/checkpoints/final.pt [--wandb | --diagnostic]`, in a
+  fresh process: the eval env is rebuilt with `make_eval_env` from the run's `env_spec.json`. After the env build,
+  `EVAL_SEED` seeds the global generators; then `zero_action_floor` and one episode with the mean action on the same
+  env.
+- **Reportable or not.** Before Genesis starts, the script compares the checkpoint and this process with what the run
+  recorded (`env_spec.json`, `provenance.json`, the checkpoint's config) and lists every reason why the score would
+  not be the protocol's. A score is reportable only if: the checkpoint is `final.pt`; its env steps equal the spec's
+  `budget_env_steps` rounded up to whole iterations (fewer: stopped short; more: trained past the budget); dexmachina
+  and Genesis are at the training commits and clean at training and now; the saved spec is the benchmark task for the
+  run's hand, clip, seed and `num_envs`, without reward overrides; the eval seed is `EVAL_SEED`; device (and on GPU
+  the GPU name), torch and taichi versions are training's; the run did not resume (under the fixed schedule the env's
+  curriculum counter restarts at 0 on top of restored gains); dexhand-ppo was clean at training and is now, and
+  nothing under `dexhand_ppo/` changed between the training commit and this one (a training commit missing from the
+  checkout is a reason too). The matmul precision and TF32 flags (`torch_precision`) must equal training's; they are
+  read after the env build, as in training, and checked before anything is written or W&B is touched. Recorded values
+  are compared after a JSON round trip (`taichi.__version__` is a tuple in memory, a list in `provenance.json`).
+  A score that is not reportable is refused, or with `--diagnostic` written as `diagnostic_<checkpoint>_<sha>.json`
+  and `diagnostic_trajectory_<checkpoint>_<sha>.npz`, never to W&B (`--diagnostic --wandb` is refused). A
+  checkpoint whose config differs from the run's `config.json` was copied from another run and is an error. Re-
+  evaluating a run later is reportable only at its training commits, in the same software env. Deviation from
+  FlashSAC's and FastTD3's evaluation scripts: they only warn when the dexmachina commit differs, and allow a dirty
+  checkout with `--allow-dirty-dexmachina` (this script had both until 2026-12).
 - Writes `benchmark_trajectory_<checkpoint>_<sha>.npz` and `benchmark_<checkpoint>_<sha>.json` (dexmachina's
-  `BenchmarkEvaluation`: the shared `benchmark/*` metrics and provenance; under `evaluation` the device and this
-  process's record, including `torch_precision`) next to the checkpoint; an existing
-  trajectory for the same checkpoint and commit is refused. `--wandb` logs into the training run (recorded at
-  training start in `wandb_run.json`, not for offline or disabled W&B runs) and resumed before the evaluation, plotted
-  against `benchmark/env_step`. `env_step` is the env steps the checkpoint trained on, the axis to compare methods on;
+  `BenchmarkEvaluation`: the shared `benchmark/*` metrics and provenance; `reportable` and
+  `not_reportable_because`; under `evaluation` the device and this process's record, including `torch_precision`)
+  next to the checkpoint; an existing file for the same checkpoint and commit is refused. `--wandb` logs into the
+  training run (recorded at training start in `wandb_run.json`, not for offline or disabled W&B runs), resumed after
+  the checks and before the episode, plotted against `benchmark/env_step`, with `benchmark/reportable: true` in the
+  summary. `env_step` is the env steps the checkpoint trained on, the axis to compare methods on;
   `checkpoint_step` is the PPO iteration and means something else in every method, so it is never compared across
   methods. The result JSON also records what the evaluation ran on (device, GPU, packages, commits of dexhand-ppo,
   dexmachina and Genesis), since the score depends on backend and code.

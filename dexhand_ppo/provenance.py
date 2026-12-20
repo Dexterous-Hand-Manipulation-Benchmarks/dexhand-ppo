@@ -72,6 +72,13 @@ def hardware() -> dict:
     return info
 
 
+def torch_precision() -> dict:
+    """A score depends on it: TF32 matmuls move a trained policy's evaluation on a GPU."""
+    return {"float32_matmul_precision": torch.get_float32_matmul_precision(),
+            "cuda_matmul_allow_tf32": torch.backends.cuda.matmul.allow_tf32,
+            "cudnn_allow_tf32": torch.backends.cudnn.allow_tf32}
+
+
 def process_record(directory: Path) -> dict:
     """What this process runs on (time, command, commits, packages, hardware); diffs of dirty repos go to directory."""
     return {
@@ -81,10 +88,7 @@ def process_record(directory: Path) -> dict:
         "repos": {name: git_state(module, directory) for name, module in REPOS.items()},
         "packages": package_versions(),
         "hardware": hardware(),
-        # A score depends on it: TF32 matmuls move a trained policy's evaluation on a GPU.
-        "torch_precision": {"float32_matmul_precision": torch.get_float32_matmul_precision(),
-                            "cuda_matmul_allow_tf32": torch.backends.cuda.matmul.allow_tf32,
-                            "cudnn_allow_tf32": torch.backends.cudnn.allow_tf32},
+        "torch_precision": torch_precision(),
         "env_vars": {k: os.environ.get(k) for k in ("WANDB_MODE", "CUDA_VISIBLE_DEVICES", "SLURM_JOB_ID",
                                                      "UV_PROJECT_ENVIRONMENT")},
     }
