@@ -121,7 +121,7 @@ def test_resume_continues_from_checkpoint(pendulum_cfg, tmp_path):
 
 
 def test_seed_decides_initial_weights_even_if_env_construction_reseeds(pendulum_cfg, monkeypatch):
-    """DexMachina's env construction calls np.random.seed(42) / torch.manual_seed(42); the run seed must still win."""
+    """An env construction that reseeds the global RNGs (as dexmachina's did until 9bddbae) must not decide the weights."""
     pytest.importorskip("gymnasium")
     import numpy as np
     import torch

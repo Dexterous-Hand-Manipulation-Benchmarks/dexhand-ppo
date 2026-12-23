@@ -54,8 +54,8 @@ def train(cfg) -> dict:
     ppo_cfg = cfg.ppo
 
     train_env, evaluator = make_envs(cfg)
-    # Seed again: building a DexMachina env reseeds the global numpy/torch RNGs with 42 (curriculum, ADD vertex
-    # sampling), which would give every run seed the same initial weights and sampling stream.
+    # Seed again: the initial weights and the sampling stream follow from the run seed alone, whatever building the env
+    # drew from the global RNGs or did to them (dexmachina reseeded them with a fixed 42 until its commit 9bddbae).
     seed_everything(cfg.seed)
     iterations = num_iterations(cfg)
     try:
