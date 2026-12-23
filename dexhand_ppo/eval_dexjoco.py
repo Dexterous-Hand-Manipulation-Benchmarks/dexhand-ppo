@@ -45,6 +45,9 @@ TASK_INTERFACE = ("task", "hand", "horizon", "control_dt", "end_semantics", "act
 FLASHSAC_NAMES = {"eval/success": "eval/dexjoco_success", "eval/success_ci_low": "eval/dexjoco_success_ci_low",
                   "eval/success_ci_high": "eval/dexjoco_success_ci_high", "eval/length": "eval/ep_length"}
 FINAL_SUFFIX = "_final"
+# The poses of every episode, to draw any of them later (dexjoco_env's scripts/render_episodes.py).
+POSES_FILENAME = "benchmark_poses_{checkpoint}_{sha}.npz"
+DIAGNOSTIC_POSES_FILENAME = "diagnostic_poses_{checkpoint}_{sha}.npz"
 # The checkout fields that fix the env code the score depends on.
 CODE_FIELDS = ("head", "simulator_head")
 
@@ -128,6 +131,7 @@ def evaluate(checkpoint: Path, device: torch.device, *, num_envs: int, worker_py
     ``wandb_run``: the run's recorded W&B run (``read_wandb_run``) to log into, or None.
     """
     from dexjoco_env import eval_protocol
+    from dexjoco_env.pose_file import save_poses
 
     run_dir = checkpoint.parent.parent
     saved = load_checkpoint(checkpoint, device)
@@ -150,9 +154,12 @@ def evaluate(checkpoint: Path, device: torch.device, *, num_envs: int, worker_py
                            "--diagnostic to score it anyway into a diagnostic_*.json that is never reported.")
     result_file = output_path(checkpoint, DIAGNOSTIC_FILENAME if reasons else RESULT_FILENAME,
                               evaluated_checkout["head"])
-    if result_file.exists():
-        raise FileExistsError(f"{result_file} exists already: this checkpoint was evaluated at this dexjoco_env "
-                              "commit. Delete the file to evaluate it again.")
+    poses_file = output_path(checkpoint, DIAGNOSTIC_POSES_FILENAME if reasons else POSES_FILENAME,
+                             evaluated_checkout["head"])
+    for path in (result_file, poses_file):
+        if path.exists():
+            raise FileExistsError(f"{path} exists already: this checkpoint was evaluated at this dexjoco_env "
+                                  "commit. Delete the file to evaluate it again.")
     scenes = eval_protocol.eval_scenes(cfg.env.dexjoco.task)
     check_test_scenes_unseen(scenes, trained_spec)
     # before the episodes, so that a broken interpreter cannot discard a finished evaluation
@@ -165,9 +172,10 @@ def evaluate(checkpoint: Path, device: torch.device, *, num_envs: int, worker_py
         import wandb
         run = wandb.init(id=wandb_run["id"], project=wandb_run["project"], entity=wandb_run["entity"], resume="must")
     try:
-        record = _play_and_record(checkpoint, device, saved, cfg, scenes, num_envs, worker_python, worker_mujoco,
-                                  reasons, trained, evaluated_checkout)
+        record, result, poses = _play(checkpoint, device, saved, cfg, scenes, num_envs, worker_python, worker_mujoco,
+                                      reasons, trained, evaluated_checkout)
         result_file.write_text(json.dumps(record, indent=1, sort_keys=True, allow_nan=False, default=str) + "\n")
+        save_poses(poses_file, result, poses)  # after the score, which a full disk must not lose
         print(f"[INFO] scores written to {result_file}")
         if run is not None:
             run.log(record["metrics"])
@@ -178,15 +186,14 @@ def evaluate(checkpoint: Path, device: torch.device, *, num_envs: int, worker_py
     return record
 
 
-def _play_and_record(checkpoint: Path, device: torch.device, saved: dict, cfg, scenes, num_envs: int,
-                     worker_python: str, worker_mujoco, reasons: list[str], trained: dict,
-                     evaluated_checkout: dict) -> dict:
-    """Plays the scenes on a pool of its own and returns the result record."""
-    from dexjoco_env.evaluation import evaluate as play_scenes
+def _play(checkpoint: Path, device: torch.device, saved: dict, cfg, scenes, num_envs: int,
+          worker_python: str, worker_mujoco, reasons: list[str], trained: dict, evaluated_checkout: dict) -> tuple:
+    """Plays the scenes on a pool of its own and returns the result record, the result and every episode's poses."""
+    from dexjoco_env.evaluation import evaluate_with_poses
 
     trained_spec = trained["env"]["spec"]
     dexjoco_cfg = OmegaConf.merge(cfg.env.dexjoco, {"worker_python": worker_python})
-    pool = dexjoco.build_pool(dexjoco_cfg, num_envs, cfg.seed, device)
+    pool = dexjoco.build_pool(dexjoco_cfg, num_envs, cfg.seed, device, record_poses=True)
     try:
         evaluated_spec = json_roundtrip(dexjoco._jsonable(pool.spec))
         check_task_interface(trained_spec, evaluated_spec)
@@ -200,11 +207,11 @@ def _play_and_record(checkpoint: Path, device: torch.device, saved: dict, cfg, s
         obs_norm = observation_normalizer(cfg.ppo, pool.obs_dim).to(device)
         obs_norm.load_state_dict(saved["obs_norm"])
         policy = deterministic_policy(model, obs_norm, cfg.ppo.obs_clip)
-        result = play_scenes(pool, lambda obs, scenes: policy(obs), scenes)
+        result, poses = evaluate_with_poses(pool, lambda obs, scenes: policy(obs), scenes)
     finally:
         pool.close()
 
-    return _nan_to_none({
+    record = _nan_to_none({
         "reportable": not reasons,
         "not_reportable_because": reasons,
         "metrics": final_metrics(result, saved),
@@ -220,6 +227,7 @@ def _play_and_record(checkpoint: Path, device: torch.device, saved: dict, cfg, s
         "evaluation": {"device": str(device), "torch_threads": torch.get_num_threads(),
                        **process_record(checkpoint.parent)},
     })
+    return record, result, poses
 
 
 def main(argv=None) -> None:

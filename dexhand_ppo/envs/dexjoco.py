@@ -60,12 +60,12 @@ def check_task(spec, bootstrap_truncation: bool) -> None:
                          "Set ppo.bootstrap_truncation=true.")
 
 
-def build_pool(dexjoco_cfg, num_envs: int, run_seed: int, device: torch.device):
+def build_pool(dexjoco_cfg, num_envs: int, run_seed: int, device: torch.device, record_poses: bool = False):
     from dexjoco_env.pool import DexJocoVecEnv
     from dexjoco_env.simulation import UpstreamFactory
 
     return DexJocoVecEnv(UpstreamFactory(dexjoco_cfg.task, dexjoco_cfg.hand), dexjoco_cfg.worker_python, num_envs,
-                         run_seed, str(device))
+                         run_seed, str(device), record_poses=record_poses)
 
 
 def dexjoco_checkout(worker_python: str) -> dict:

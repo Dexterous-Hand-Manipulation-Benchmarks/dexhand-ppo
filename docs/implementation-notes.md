@@ -233,6 +233,8 @@ Every implementation detail that could matter for a report, especially where we 
 - Floors (constant home posture, uniform random) are not computed per run: dexjoco_env's `scripts/floor_check.py`
   per task.
 - FlashSAC scores its final agent at the end of training instead (same scenes, keys, protocol).
+- The poses of every played episode are saved next to the result (`benchmark_poses_*.npz`, about 30 MB for 150 episodes),
+  so that dexjoco_env's `scripts/render_episodes.py` can draw any of them later. Recording changes no score.
 
 ## Training loop and budget
 - Iterations = the smallest count whose env steps reach `total_steps`, `ceil(total_steps / (num_envs · num_steps))`
