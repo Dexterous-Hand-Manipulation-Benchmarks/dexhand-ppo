@@ -197,12 +197,24 @@ def evaluation_metrics(result) -> dict:
     return metrics
 
 
+def check_checkout(checkout: dict, diagnostic: bool) -> None:
+    """``eval_dexjoco`` never reports the score of a run whose env code does not follow from its commit, so such a run
+    is refused before it trains."""
+    if checkout["problems"] and not diagnostic:
+        raise RuntimeError("the dexjoco_env checkout is not what its commit says, so this run's score would not be "
+                           "reportable:\n  " + "\n  ".join(checkout["problems"]) + "\nCommit or stash (git stash -u) "
+                           "the changes in dexjoco_env. For the simulator: undo its own edits, put it back on the "
+                           "pinned commit (git submodule update --init) and run dexjoco-env-setup. Or set "
+                           "diagnostic=true for a run that is not meant to be reported.")
+
+
 def make_dexjoco_envs(cfg):
     from dexjoco_env.eval_protocol import validation_scenes
 
     d = cfg.env.dexjoco
     device = torch.device(cfg.device)
     checkout = dexjoco_checkout(d.worker_python)
+    check_checkout(checkout, cfg.diagnostic)
     # everything that can fail without a pool comes first, so no worker outlives a failed start
     scenes = validation_scenes(d.task, d.num_eval_scenes) if cfg.eval.enabled else None
     pool = build_pool(d, cfg.env.num_envs, cfg.seed, device)

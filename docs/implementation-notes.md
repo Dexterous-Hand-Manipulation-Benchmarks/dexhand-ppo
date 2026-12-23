@@ -204,6 +204,9 @@ Every implementation detail that could matter for a report, especially where we 
   the evaluation (each worker holds a simulator of about 1.45 GB). Selection metric `eval/success`; also its Wilson
   95 % interval, return, length, diverged episodes, mean time to success and the mean of each progress measure.
 - Every evaluation's per-episode results go to `eval_results/evaluation_step_<env steps>.json`.
+- A run is refused before its workers start when the dexjoco_env checkout has problems (uncommitted changes, a simulator
+  at another commit or modified beyond `patches/`), because `eval_dexjoco` would refuse its score after the whole run.
+  `diagnostic=true` starts it anyway; the problems stay in `provenance.json`.
 
 ## DexJoCo checkpoint evaluation (`eval_dexjoco.py`): the reported score
 - `python -m dexhand_ppo.eval_dexjoco --checkpoint <run dir>/checkpoints/final.pt [--wandb]`, in a fresh process

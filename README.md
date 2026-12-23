@@ -27,6 +27,9 @@ Python environment, whose interpreter the run names:
 ```bash
 uv run --exact --extra dexhand-ppo python -m dexhand_ppo.train env=dexjoco env.dexjoco.worker_python=<sim env>/bin/python
 ```
+A run on a `dexjoco_env` checkout that is not exactly its commit (uncommitted changes, another or a modified simulator)
+is refused in the same way; `diagnostic=true` starts it anyway.
+
 CPU sanity check on Pendulum (standalone):
 ```bash
 uv sync --group dev

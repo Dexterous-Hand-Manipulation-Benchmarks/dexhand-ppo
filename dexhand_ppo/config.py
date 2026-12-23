@@ -113,8 +113,8 @@ class Config:
     seed: int = 0
     device: str = "cuda"
     total_steps: int = 50_000_000
-    # Lets a DexMachina run of any length train (smoke tests, experiments); a run off the benchmark task's budget has no
-    # reportable score. No effect on the other envs.
+    # Lets a run train although its score cannot be reported (smoke tests, experiments): a DexMachina run off the
+    # benchmark task's budget, a DexJoCo run on a dexjoco_env checkout with problems. No effect on the other envs.
     diagnostic: bool = False
     exp_name: str = "ppo"
     run_dir: str = "???"
