@@ -14,7 +14,6 @@ into the run's W&B run.
 """
 import argparse
 import json
-import math
 import subprocess
 import tempfile
 from pathlib import Path
@@ -23,6 +22,7 @@ import torch
 from omegaconf import OmegaConf
 
 from dexhand_ppo.checkpoint import FINAL_CHECKPOINT, load_checkpoint
+from dexhand_ppo.config import iterations_to_reach, steps_per_iteration
 from dexhand_ppo.envs.dexmachina import dexmachina_device, init_genesis, run_spec
 from dexhand_ppo.metrics import read_wandb_run
 from dexhand_ppo.networks import ActorCritic, deterministic_policy
@@ -127,8 +127,7 @@ def not_reportable_because(checkpoint: Path, cfg, env_step: int, saved_run, trai
     if budget is None:
         reasons.append("the run's env spec has no budget_env_steps, so it did not train under the protocol's budget")
     else:
-        steps_per_iteration = cfg.env.num_envs * cfg.ppo.num_steps
-        planned = math.ceil(budget / steps_per_iteration) * steps_per_iteration
+        planned = iterations_to_reach(cfg, budget) * steps_per_iteration(cfg)
         if env_step < planned:
             reasons.append(f"the checkpoint holds {env_step} env steps, the budget is {budget} ({planned} in whole "
                            "iterations): the run stopped short of the budget")

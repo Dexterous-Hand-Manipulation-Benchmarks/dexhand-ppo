@@ -19,6 +19,9 @@ Inside the dexhand-bench umbrella (installs genesis and dexmachina):
 ```bash
 uv run --exact --extra dexhand-ppo python -m dexhand_ppo.train preset=default env.dexmachina.hand=allegro_hand
 ```
+A DexMachina run that would miss the benchmark task's step budget is refused, because its score would not be
+reportable; `diagnostic=true` starts it anyway (e.g. a short test run).
+
 DexJoCo-X (dexjoco_env, also in the umbrella's dexhand-ppo extra): the simulator workers run in the simulator's own
 Python environment, whose interpreter the run names:
 ```bash

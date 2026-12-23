@@ -236,6 +236,10 @@ Every implementation detail that could matter for a report, especially where we 
   (a run must not stop short of the task budget; dexmachina's `interaction_steps` rounds up the same way): 50M →
   382 iterations of 4096 × 32 = 50,069,504 steps (until 2026-12: rounded down, 381 = 49.9M, the lab's count).
   Resuming a run started under the round-down changes its length and curriculum epochs.
+- A DexMachina run whose iterations are not the benchmark task's `budget_env_steps` rounded up the same way (shorter or
+  longer) is refused before Genesis starts, because `eval_dexmachina` would refuse its score after the whole run.
+  `diagnostic=true` starts it anyway (smoke tests, experiments; the umbrella's `train.sh` passes it with
+  `DIAGNOSTIC=1`). Training itself is unchanged. Other envs are not checked.
 - Evaluation and periodic checkpoints whenever the env-step counter crosses a multiple of their interval, plus at
   the end. `best.pt` by the evaluator's selection metric (for inspection); `final.pt` is the one to report.
 - Update budget: `ppo/updates_per_env_step` logs the gradient steps per env transition so far (fewer than

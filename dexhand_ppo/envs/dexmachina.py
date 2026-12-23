@@ -18,7 +18,7 @@ from types import MappingProxyType
 
 import torch
 
-from dexhand_ppo.config import num_iterations
+from dexhand_ppo.config import iterations_to_reach, num_iterations, steps_per_iteration
 from dexhand_ppo.vec_env import EpisodeTracker
 
 EPISODE_TERMS = ("task_rew", "imi_rew", "bc_rew", "con_rew")   # per-episode means of these rew_dict entries
@@ -81,7 +81,7 @@ class DexMachinaTrainEnv:
         self.max_episode_length = int(self.env.max_episode_length)
         self.tracker = EpisodeTracker(self.num_envs, self.device, extra_keys=EPISODE_TERMS)
 
-        self.total_env_steps = num_iterations(cfg) * cfg.env.num_envs * cfg.ppo.num_steps
+        self.total_env_steps = num_iterations(cfg) * steps_per_iteration(cfg)
         # Emax of the normalised progress counter; the env derives its zero_epoch from the same spec value.
         self.max_epochs = int(self.spec.max_epochs)
         self.current_epoch = -1
@@ -234,7 +234,22 @@ class DexMachinaEvaluator:
         pass
 
 
+def check_run_length(cfg) -> None:
+    """A run's score counts only at the benchmark task's budget (``eval_dexmachina``), so a run that would miss it is
+    refused before it trains."""
+    budget = run_spec(cfg).budget_env_steps
+    iterations, budget_iterations = num_iterations(cfg), iterations_to_reach(cfg, budget)
+    if iterations != budget_iterations and not cfg.diagnostic:
+        batch = steps_per_iteration(cfg)
+        raise ValueError(
+            f"this run would train {iterations * batch} env steps ({iterations} iterations of {batch}), but the "
+            f"benchmark task's budget of {budget} is {budget_iterations * batch} ({budget_iterations} iterations): its "
+            f"score would not be reportable. Set total_steps={budget}, or diagnostic=true for a run that is not meant "
+            "to be reported.")
+
+
 def make_dexmachina_envs(cfg):
+    check_run_length(cfg)
     train_env = DexMachinaTrainEnv(cfg)
     evaluator = (DexMachinaEvaluator(train_env.spec, train_env.device, Path(cfg.run_dir) / TRAJECTORY_DIRNAME)
                  if cfg.eval.enabled else None)

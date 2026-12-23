@@ -113,6 +113,9 @@ class Config:
     seed: int = 0
     device: str = "cuda"
     total_steps: int = 50_000_000
+    # Lets a DexMachina run of any length train (smoke tests, experiments); a run off the benchmark task's budget has no
+    # reportable score. No effect on the other envs.
+    diagnostic: bool = False
     exp_name: str = "ppo"
     run_dir: str = "???"
     ppo: PPOConfig = field(default_factory=PPOConfig)
@@ -127,9 +130,18 @@ def register_configs() -> None:
     ConfigStore.instance().store(name="schema", node=Config)
 
 
+def steps_per_iteration(cfg) -> int:
+    return cfg.env.num_envs * cfg.ppo.num_steps
+
+
+def iterations_to_reach(cfg, env_steps: int) -> int:
+    """The smallest number of iterations whose env steps reach ``env_steps`` (dexmachina's ``interaction_steps``
+    rounds up the same way)."""
+    return -(-env_steps // steps_per_iteration(cfg))
+
+
 def num_iterations(cfg) -> int:
-    """The smallest number of iterations whose env steps reach ``total_steps``: a run must not stop short of its
-    budget (dexmachina's ``interaction_steps`` rounds up the same way)."""
+    """The run's length: ``total_steps`` rounded up, because a run must not stop short of its budget."""
     if cfg.total_steps <= 0:
         raise ValueError(f"total_steps is {cfg.total_steps}; a run needs a positive env step budget")
-    return -(-cfg.total_steps // (cfg.env.num_envs * cfg.ppo.num_steps))
+    return iterations_to_reach(cfg, cfg.total_steps)
