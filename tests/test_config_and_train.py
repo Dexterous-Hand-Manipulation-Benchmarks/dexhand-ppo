@@ -30,6 +30,7 @@ def test_presets_compose_with_dexmachina(preset):
     cfg = _compose([f"preset={preset}"])
     assert cfg.preset_name == preset
     assert cfg.ppo.num_minibatches * cfg.ppo.num_epochs == PRESET_UPDATES_PER_ITERATION[preset]
+    assert cfg.ppo.kl_stop == 0, "a KL stop would cut the preset's updates short"
     batch = cfg.env.num_envs * cfg.ppo.num_steps
     assert batch % cfg.ppo.num_minibatches == 0
     assert batch == 4096 * 32

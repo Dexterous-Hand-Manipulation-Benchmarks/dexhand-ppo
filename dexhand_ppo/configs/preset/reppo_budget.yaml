@@ -1,6 +1,7 @@
 # @package _global_
 # "PPO with REPPO's update budget" (lab report XI): minibatches of 512, 4 epochs -> 1,024 updates per iteration,
-# about 390k over 50M steps (REPPO: 389,120). KL early stop guards against drifting off the data.
+# about 390k over 50M steps (REPPO: 389,120). No KL early stop: it cut an update to 5-10 of the 1,024 steps.
+# The adaptive learning rate limits the KL instead.
 preset_name: reppo_budget
 ppo:
   num_minibatches: 256
@@ -9,7 +10,6 @@ ppo:
   value_clip: false
   entropy_coef: 0.0
   normalize_obs: true
-  kl_stop: 1.5
 net:
   shared: false
   actor_hidden: [512, 256, 128]

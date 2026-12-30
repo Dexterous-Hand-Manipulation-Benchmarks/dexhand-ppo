@@ -57,8 +57,11 @@ Every implementation detail that could matter for a report, especially where we 
   pre-step outputs (as rl_games' `policy_kl`).
 - `adaptive_kl` learning rate: once per epoch, from the mean KL of that epoch's minibatches: ÷1.5 if KL > 2·target,
   ×1.5 if KL < target/2, clamped to [1e-6, 1e-2] (rl_games' rule). `linear` decays to 0 over the run.
-- Optional KL early stop (`kl_stop` > 0): the update stops as soon as a minibatch's KL exceeds `kl_stop · kl_target`
-  (used by `reppo_budget`).
+- Optional KL early stop (`kl_stop` > 0): the update stops as soon as a minibatch's KL exceeds `kl_stop · kl_target`.
+  No preset uses it. Until 2026-12-30 `reppo_budget` had `kl_stop` 1.5, which left 5, 10 and 9 of the 1,024 planned
+  updates in the first three iterations (allegro, box, batch of 131,072), fewer than `default`'s 80. Without it all 1,024
+  ran, with a mean KL of 0.010-0.017 per iteration and the learning rate falling from 3e-4 to 8.9e-5. This changes the
+  training results of `reppo_budget`, of which there is no reported run.
 
 ## Networks
 - MLPs with orthogonal init (gain √2), zero biases; policy mean head gain 0.01, value head gain 1.0 (37 details).
